@@ -10,6 +10,8 @@ use wkrs_core::pipeline::{DocumentPipelineRequest, render_document};
 struct WasmRenderOptions {
     #[serde(default)]
     page_size: PageSize,
+    page_width_mm: Option<f32>,
+    page_height_mm: Option<f32>,
     #[serde(default)]
     orientation: Orientation,
     margin_top: Option<f32>,
@@ -51,8 +53,26 @@ pub fn render_pdf(
         parsed.margin_left.unwrap_or(15.0),
     );
 
+    if let Some(w) = parsed.page_width_mm
+        && (!w.is_finite() || w <= 0.0)
+    {
+        return Err(JsValue::from_str(&format!(
+            "page_width_mm must be a positive finite number, got {w}"
+        )));
+    }
+    if let Some(h) = parsed.page_height_mm
+        && (!h.is_finite() || h <= 0.0)
+    {
+        return Err(JsValue::from_str(&format!(
+            "page_height_mm must be a positive finite number, got {h}"
+        )));
+    }
+    let page_size = parsed
+        .page_size
+        .resolve_custom(parsed.page_width_mm, parsed.page_height_mm);
+
     let options = RenderOptions {
-        page_size: parsed.page_size,
+        page_size,
         orientation: parsed.orientation,
         margins,
         font_dir: None,

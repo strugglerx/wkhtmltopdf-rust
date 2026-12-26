@@ -26,8 +26,13 @@ async fn main() -> Result<()> {
 
     let cli = Cli::parse();
 
+    validate_positive_mm("--page-width", cli.page_width)?;
+    validate_positive_mm("--page-height", cli.page_height)?;
+    let page_size =
+        wkrs_core::PageSize::from(cli.page_size).resolve_custom(cli.page_width, cli.page_height);
+
     let mut options = RenderOptions {
-        page_size: cli.page_size.into(),
+        page_size,
         orientation: cli.orientation.into(),
         margins: Margins::from_mm(
             cli.margin_top,
@@ -306,6 +311,15 @@ fn numbered_page_path(base: &Path, page_num: usize, fallback_ext: &str) -> PathB
 fn read_text_file(path: &Path, label: &str) -> Result<String> {
     fs::read_to_string(path)
         .with_context(|| format!("failed to read {label} file: {}", path.display()))
+}
+
+fn validate_positive_mm(flag: &str, value: Option<f32>) -> Result<()> {
+    if let Some(v) = value
+        && (!v.is_finite() || v <= 0.0)
+    {
+        bail!("{flag} must be a positive finite number in millimeters, got {v}");
+    }
+    Ok(())
 }
 
 fn read_binary_file(path: &Path, label: &str) -> Result<Vec<u8>> {

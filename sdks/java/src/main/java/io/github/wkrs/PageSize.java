@@ -8,7 +8,10 @@ public enum PageSize {
     LETTER("LETTER", "letter"),
     LEGAL("LEGAL", "legal"),
     A3("A3", "a3"),
-    A5("A5", "a5");
+    A5("A5", "a5"),
+    RECEIPT_58("58mm", "58mm"),
+    RECEIPT_80("80mm", "80mm"),
+    LABEL_100X180("100x180", "100x180");
 
     private final String jsonValue;
     private final String cliValue;

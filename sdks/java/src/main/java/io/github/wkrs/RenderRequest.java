@@ -51,6 +51,8 @@ public final class RenderRequest {
     private final Float pagingSealY;
     private final Float pagingSealOpacity;
     private final PageSize pageSize;
+    private final Float pageWidthMm;
+    private final Float pageHeightMm;
     private final Orientation orientation;
     private final Float marginTop;
     private final Float marginRight;
@@ -102,6 +104,8 @@ public final class RenderRequest {
         this.pagingSealY = b.pagingSealY;
         this.pagingSealOpacity = b.pagingSealOpacity;
         this.pageSize = b.pageSize;
+        this.pageWidthMm = b.pageWidthMm;
+        this.pageHeightMm = b.pageHeightMm;
         this.orientation = b.orientation;
         this.marginTop = b.marginTop;
         this.marginRight = b.marginRight;
@@ -162,6 +166,8 @@ public final class RenderRequest {
                 .field("paging_seal_y", pagingSealY)
                 .field("paging_seal_opacity", pagingSealOpacity)
                 .field("page_size", pageSize != null ? pageSize.toJsonValue() : null)
+                .field("page_width_mm", pageWidthMm)
+                .field("page_height_mm", pageHeightMm)
                 .field("orientation", orientation != null ? orientation.toJsonValue() : null)
                 .field("margin_top", marginTop)
                 .field("margin_right", marginRight)
@@ -214,6 +220,8 @@ public final class RenderRequest {
     public Float getPagingSealY() { return pagingSealY; }
     public Float getPagingSealOpacity() { return pagingSealOpacity; }
     public PageSize getPageSize() { return pageSize; }
+    public Float getPageWidthMm() { return pageWidthMm; }
+    public Float getPageHeightMm() { return pageHeightMm; }
     public Orientation getOrientation() { return orientation; }
     public Float getMarginTop() { return marginTop; }
     public Float getMarginRight() { return marginRight; }
@@ -265,6 +273,8 @@ public final class RenderRequest {
         private Float pagingSealY;
         private Float pagingSealOpacity;
         private PageSize pageSize;
+        private Float pageWidthMm;
+        private Float pageHeightMm;
         private Orientation orientation;
         private Float marginTop;
         private Float marginRight;
@@ -497,6 +507,22 @@ public final class RenderRequest {
 
         public Builder pageSize(PageSize pageSize) {
             this.pageSize = Objects.requireNonNull(pageSize, "pageSize must not be null");
+            return this;
+        }
+
+        public Builder pageWidthMm(float widthMm) {
+            if (!Float.isFinite(widthMm) || widthMm <= 0.0f) {
+                throw new IllegalArgumentException("pageWidthMm must be positive and finite, got: " + widthMm);
+            }
+            this.pageWidthMm = widthMm;
+            return this;
+        }
+
+        public Builder pageHeightMm(float heightMm) {
+            if (!Float.isFinite(heightMm) || heightMm <= 0.0f) {
+                throw new IllegalArgumentException("pageHeightMm must be positive and finite, got: " + heightMm);
+            }
+            this.pageHeightMm = heightMm;
             return this;
         }
 

@@ -66,11 +66,12 @@ func main() {
 	}
 	_ = os.WriteFile("report.pdf", pdf, 0o644)
 
-	// Long-image PNG export (wkhtmltoimage replacement)
+	// Long-image PNG export (wkhtmltoimage replacement, including 58mm/80mm thermal receipts)
 	png, err := client.RenderImage(ctx, wkrs.ImageOptions{
-		HTML:      "<h1>Snapshot</h1><p>Crisp 2x Retina output</p>",
+		HTML:      "<h1>Snapshot</h1><p>Crisp 203 DPI thermal receipt</p>",
+		PageSize:  wkrs.PageSizeReceipt80, // or PageSizeReceipt58 / PageSizeLabel100x180 / PageWidthMM+PageHeightMM
 		Format:    wkrs.ImageFormatPNG,
-		DPI:       wkrs.Float32(144),
+		DPI:       wkrs.Float32(203),
 		LongImage: true,
 	})
 	if err != nil {

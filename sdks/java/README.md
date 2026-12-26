@@ -9,7 +9,7 @@ Supports both **HTTP server mode** (`wkrs --serve`) via JDK 11's built-in `java.
 <dependency>
     <groupId>io.github.wkrs</groupId>
     <artifactId>wkrs-java-sdk</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
 </dependency>
 ```
 
@@ -51,10 +51,11 @@ byte[] pdf = client.renderPdf(RenderRequest.builder("<h1>年度报告</h1>")
         .build());
 Files.write(Path.of("report.pdf"), pdf);
 
-// 2. Render PNG / JPEG long image (POST /render-image)
-byte[] png = client.renderImage(ImageRequest.builder("<h1>快照</h1>")
+// 2. Render PNG / JPEG long image (POST /render-image, incl. 58mm/80mm thermal receipts & 100x180 labels)
+byte[] png = client.renderImage(ImageRequest.builder("<h1>80mm 小票</h1>")
+        .pageSize(PageSize.RECEIPT_80) // or RECEIPT_58, LABEL_100X180, or pageWidthMm/pageHeightMm
         .format(ImageFormat.PNG)
-        .dpi(144.0f)
+        .dpi(203.0f)
         .longImage(true)
         .build());
 Files.write(Path.of("snapshot.png"), png);

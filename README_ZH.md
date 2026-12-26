@@ -33,13 +33,17 @@
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2" width="66%">
+    <td align="center" width="33%">
       <img src="docs/assets/preview_landscape.jpg" alt="中途自动切换横向宽表与水印骑缝章" width="100%" /><br/>
-      <sub><b>纵横混排 · 自动横向 A4 宽表</b><br/>9 列财务矩阵 · 跨页重复 <code>&lt;thead&gt;</code> · 平铺水印 · 右缘骑缝章</sub>
+      <sub><b>纵横混排 · 自动横向 A4 宽表</b><br/>9 列财务矩阵 · 跨页重复 <code>&lt;thead&gt;</code> · 水印 · 骑缝章</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/preview_seal.jpg" alt="电子红章与骑缝章签章页" width="100%" /><br/>
       <sub><b>透明电子红章 &amp; 骑缝章</b><br/>RGBA 透明公章精准落位 · <code>--stamp-pages last</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_receipt.jpg" alt="80mm 热敏小票预览" width="72%" /><br/>
+      <sub><b>80mm 热敏小票（POS）</b><br/><code>--page-size 80mm --long-image --dpi 203</code> · 自适应裁切</sub>
     </td>
   </tr>
 </table>
@@ -61,7 +65,7 @@
 1. **高并发微服务 / K8s 账单、发票与 SaaS 报表导出** — 用单一 `wkrs --serve` 替代笨重的 Chromium 容器（热态均值 `46.0 ms`），大幅压缩容器内存与 P95 延迟。
 2. **政企、金融、招投标与电子合同归档** — 一次渲染完成封面、Word 风目录与书签、中途自动切换横向宽表、透明红色电子公章及右缘跨页**骑缝章**。
 3. **高隐私 / 离线内网浏览器端直出 PDF（WASM）** — 病历、成绩单、保单等敏感数据直接在浏览器 Web Worker 中渲染成 PDF（`2.06 MiB` gzip-9），**数据不出端、零服务端算力开销**。
-4. **运营海报与长图分享（替代 `wkhtmltoimage`）** — 纯 Rust 导出 2× Retina 高清 PNG/JPEG 单页或无分页连续长图（`--long-image --dpi 144`）。
+4. **POS 热敏小票、快递电子面单与运营长图（替代 `wkhtmltoimage`）** — 原生支持 `58mm` / `80mm` 热敏卷纸（`--long-image --dpi 203` 自动贴合内容高度）、`100×180 mm` 物流面单、自定义 `--page-width`/`--page-height` 票据与 2× Retina 高清 PNG/JPEG 海报。
 5. **Go / Java / 存量 `wkhtmltopdf` 平滑迁移** — 原生提供 `linux-amd64` / `linux-arm64`（信创/ARM 服务器）/ macOS / Windows 发行包与零依赖 Go 1.22+ / Java 11+ SDK。
 
 ## 核心特性
@@ -134,7 +138,7 @@ make size
 make install
 ```
 
-执行 `make help` 可查看全部命令（`build`、`release`、`demo`、`stress`、`bench`、`wasm-check`、`serve`、`check`、`test`、`fmt`、`lint`、`size`、`install`、`clean`）。
+执行 `make help` 可查看全部命令（`build`、`release`、`demo`、`demo-image`、`demo-receipt`、`stress`、`bench`、`wasm-check`、`wasm-build`、`wasm-demo`、`serve`、`check`、`test`、`fmt`、`lint`、`size`、`install`、`clean`）。
 
 ## 支持的 CSS 与媒体能力矩阵
 
@@ -143,7 +147,7 @@ make install
 | **布局** | CSS Flexbox、CSS Grid（`grid-template-columns`、`gap`）、HTML 表格（列宽、边框、斑马纹、跨页自动重复 `<thead>`） |
 | **视觉样式** | 圆角（`border-radius`，覆盖卡片、徽章、进度条与图片圆角裁剪）、背景填充、分边边框、文字与框体配色 |
 | **图片（`<img>`）** | 本地相对/绝对路径 PNG 与 JPEG（零解码读取头尺寸 + Krilla XObject 去重）、Base64 `data:image/{png,jpeg,jpg};base64,...`、CSS `object-fit`（`fill`/`contain`/`cover`/`none`/`scale-down`）、跨页原子不切断保护 |
-| **分页与组装** | 行级与表格行保护分页、`page-break-before: always` / `break-before: page`、`break-inside: avoid`、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、全出血 `--cover` / `--back-cover`、双遍 `--toc`（`--toc-theme word\|modern\|classic\|executive\|minimal`、`--toc-subtitle`、`--toc-header-footer`、`--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`）、真实 `dotted`/`dashed` CSS 虚线/点划线边框、嵌套 `/Outlines` 书签 |
+| **分页与组装** | 行级与表格行保护分页、`page-break-before: always` / `break-before: page`、`break-inside: avoid`、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、自定义 `--page-width`/`--page-height` 与 `58mm`/`80mm`/`100x180` 热敏/面单预设、全出血 `--cover` / `--back-cover`、双遍 `--toc`（`--toc-theme word\|modern\|classic\|executive\|minimal`、`--toc-subtitle`、`--toc-header-footer`、`--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`）、真实 `dotted`/`dashed` CSS 虚线/点划线边框、嵌套 `/Outlines` 书签 |
 | **企业级印章与水印** | 倾斜平铺文字水印（`--watermark*`）、透明 PNG 红色公章（`--stamp*`）、跨页右边缘对齐**骑缝章**（`--paging-seal*`） |
 | **页眉与页脚** | 批量排版动态 `--header-html` / `--footer-html` 与简写三栏横条（`{{page}}`、`{{total_pages}}`、`{{title}}`、`{{section}}`、`{{date}}`、`[page]`、`[topage]`、`[title]`、`[section]`） |
 | **图片导出** | 纯 Rust PNG/JPEG 光栅化（`--format`、`--dpi`、`--quality`、`--long-image`、`--page`、`POST /render-image`） |
@@ -218,7 +222,9 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--quality <1..=100>` | `88` | JPEG 压缩质量 |
 | `--long-image` | `false` | 将整份 HTML 导出为无分页连续长图 |
 | `--page <N>` | — | 仅导出指定的单个页码（从 1 开始） |
-| `--page-size <SIZE>` | `a4` | 页面尺寸：`a4`、`letter`、`legal`、`a3`、`a5` |
+| `--page-size <SIZE>` | `a4` | 页面尺寸：`a4`、`letter`、`legal`、`a3`、`a5`、`58mm`、`80mm`、`100x180` |
+| `--page-width <MM>` | — | 自定义页面宽度（毫米，覆盖 `--page-size` 宽度） |
+| `--page-height <MM>` | — | 自定义页面高度（毫米，覆盖 `--page-size` 高度） |
 | `--orientation <ORI>` | `portrait` | 页面方向：`portrait`（纵向）或 `landscape`（横向） |
 | `--margin-top <MM>` | `15.0` | 上边距（毫米） |
 | `--margin-right <MM>` | `15.0` | 右边距（毫米） |
@@ -314,7 +320,7 @@ curl -X POST http://127.0.0.1:8080/render \
   -o out.pdf
 ```
 
-其他可选 JSON 字段：`toc_subtitle`、`toc_theme`、`toc_css`、`toc_html`、`toc_header_footer`、`toc_header_html`、`toc_footer_html`、`header_html`、`footer_html`、`header_center`、`header_spacing`、`footer_left`、`footer_center`、`footer_spacing`、`page_offset`、`no_header_on_first_page`、`no_footer_on_first_page`、`watermark`、`watermark_{opacity,angle,size}`、`stamp_{base64,pages,width,right,bottom,opacity,angle}`、`paging_seal_{base64,width,y,opacity}`。边距与间距单位均为毫米。完整参数说明与迁移速查表见 [docs/USAGE_ZH.md](docs/USAGE_ZH.md)。
+其他可选 JSON 字段：`page_width_mm`、`page_height_mm`、`toc_subtitle`、`toc_theme`、`toc_css`、`toc_html`、`toc_header_footer`、`toc_header_html`、`toc_footer_html`、`header_html`、`footer_html`、`header_center`、`header_spacing`、`footer_left`、`footer_center`、`footer_spacing`、`page_offset`、`no_header_on_first_page`、`no_footer_on_first_page`、`watermark`、`watermark_{opacity,angle,size}`、`stamp_{base64,pages,width,right,bottom,opacity,angle}`、`paging_seal_{base64,width,y,opacity}`。边距与间距单位均为毫米。完整参数说明与迁移速查表见 [docs/USAGE_ZH.md](docs/USAGE_ZH.md)。
 
 ### 导出图片（`POST /render-image`）
 
@@ -333,7 +339,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## 官方 SDK
 
 - **Go SDK（`sdks/go/`）** — 纯标准库（`go 1.22`，`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`），支持 `HTTPClient`（`RenderPDF`、`RenderImage`、`Health`）与 `CLIClient`，详见 [sdks/go/README.md](sdks/go/README.md)。
-- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.2.0`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
+- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.3.0`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
 
 ```go
 // Go（HTTP 模式）
@@ -365,6 +371,7 @@ byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
 - [x] Cargo Workspace（`wkrs-core`、`wkrs-cli`、`wkrs-wasm`）与浏览器 WebAssembly（WASM）示例 [`examples/wasm-demo/`](examples/wasm-demo/README.md)
 - [x] 纯 Rust PNG/JPEG 图片导出（`--format`、`--dpi`、`--quality`、`--long-image`、`--page`、`POST /render-image`）
 - [x] 零依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)）
+- [x] 自定义 `--page-width`/`--page-height` 与热敏小票/电子面单预设（`58mm`、`80mm`、`100x180`，203 DPI `--long-image`）
 - [ ] CSS `@page` 规则及样式表内页面尺寸覆盖
 - [ ] 可控的远程资源/图片加载策略
 

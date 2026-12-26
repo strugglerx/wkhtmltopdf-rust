@@ -207,9 +207,17 @@ pub struct Cli {
     #[arg(long, value_name = "PAGE")]
     pub page: Option<usize>,
 
-    /// Target page size (A4, Letter, Legal, A3, A5)
+    /// Target page size (A4, Letter, Legal, A3, A5, 58mm, 80mm, 100x180)
     #[arg(long, value_enum, default_value_t = CliPageSize::A4)]
     pub page_size: CliPageSize,
+
+    /// Explicit custom page width in millimeters (overrides --page-size width)
+    #[arg(long, value_name = "MM")]
+    pub page_width: Option<f32>,
+
+    /// Explicit custom page height in millimeters (overrides --page-size height)
+    #[arg(long, value_name = "MM")]
+    pub page_height: Option<f32>,
 
     /// Page orientation (portrait or landscape)
     #[arg(long, value_enum, default_value_t = CliOrientation::Portrait)]
@@ -263,6 +271,12 @@ pub enum CliPageSize {
     Legal,
     A3,
     A5,
+    #[value(name = "58mm", alias = "receipt58")]
+    Receipt58,
+    #[value(name = "80mm", alias = "receipt80")]
+    Receipt80,
+    #[value(name = "100x180", alias = "label100x180")]
+    Label100x180,
 }
 
 impl From<CliPageSize> for PageSize {
@@ -273,6 +287,9 @@ impl From<CliPageSize> for PageSize {
             CliPageSize::Legal => PageSize::Legal,
             CliPageSize::A3 => PageSize::A3,
             CliPageSize::A5 => PageSize::A5,
+            CliPageSize::Receipt58 => PageSize::Receipt58,
+            CliPageSize::Receipt80 => PageSize::Receipt80,
+            CliPageSize::Label100x180 => PageSize::Label100x180,
         }
     }
 }

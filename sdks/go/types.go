@@ -12,11 +12,14 @@ import (
 type PageSize string
 
 const (
-	PageSizeA4     PageSize = "A4"
-	PageSizeLetter PageSize = "Letter"
-	PageSizeLegal  PageSize = "Legal"
-	PageSizeA3     PageSize = "A3"
-	PageSizeA5     PageSize = "A5"
+	PageSizeA4           PageSize = "A4"
+	PageSizeLetter       PageSize = "Letter"
+	PageSizeLegal        PageSize = "Legal"
+	PageSizeA3           PageSize = "A3"
+	PageSizeA5           PageSize = "A5"
+	PageSizeReceipt58    PageSize = "58mm"
+	PageSizeReceipt80    PageSize = "80mm"
+	PageSizeLabel100x180 PageSize = "100x180"
 )
 
 // Orientation identifies page orientation.
@@ -50,6 +53,8 @@ type RenderOptions struct {
 	HTML string `json:"html"`
 
 	PageSize     PageSize    `json:"page_size,omitempty"`
+	PageWidthMM  *float32    `json:"page_width_mm,omitempty"`
+	PageHeightMM *float32    `json:"page_height_mm,omitempty"`
 	Orientation  Orientation `json:"orientation,omitempty"`
 	MarginTop    *float32    `json:"margin_top,omitempty"`
 	MarginRight  *float32    `json:"margin_right,omitempty"`
@@ -113,6 +118,12 @@ func (o RenderOptions) validate() error {
 	if o.TOCDepth != 0 && (o.TOCDepth < 1 || o.TOCDepth > 3) {
 		return fmt.Errorf("wkrs: toc_depth must be between 1 and 3, got %d", o.TOCDepth)
 	}
+	if o.PageWidthMM != nil && *o.PageWidthMM <= 0 {
+		return fmt.Errorf("wkrs: page_width_mm must be positive, got %g", *o.PageWidthMM)
+	}
+	if o.PageHeightMM != nil && *o.PageHeightMM <= 0 {
+		return fmt.Errorf("wkrs: page_height_mm must be positive, got %g", *o.PageHeightMM)
+	}
 	return nil
 }
 
@@ -126,6 +137,8 @@ type ImageOptions struct {
 	LongImage    bool        `json:"long_image,omitempty"`
 	Page         *int        `json:"page,omitempty"`
 	PageSize     PageSize    `json:"page_size,omitempty"`
+	PageWidthMM  *float32    `json:"page_width_mm,omitempty"`
+	PageHeightMM *float32    `json:"page_height_mm,omitempty"`
 	Orientation  Orientation `json:"orientation,omitempty"`
 	MarginTop    *float32    `json:"margin_top,omitempty"`
 	MarginRight  *float32    `json:"margin_right,omitempty"`
@@ -162,6 +175,12 @@ func (o ImageOptions) validate() error {
 	}
 	if o.Page != nil && *o.Page < 1 {
 		return fmt.Errorf("wkrs: page must be >= 1, got %d", *o.Page)
+	}
+	if o.PageWidthMM != nil && *o.PageWidthMM <= 0 {
+		return fmt.Errorf("wkrs: page_width_mm must be positive, got %g", *o.PageWidthMM)
+	}
+	if o.PageHeightMM != nil && *o.PageHeightMM <= 0 {
+		return fmt.Errorf("wkrs: page_height_mm must be positive, got %g", *o.PageHeightMM)
 	}
 	return nil
 }

@@ -136,7 +136,9 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `--page-size <SIZE>` | `a4` | 纸张尺寸：`a4`、`letter`、`legal`、`a3`、`a5` |
+| `--page-size <SIZE>` | `a4` | 纸张尺寸：`a4`、`letter`、`legal`、`a3`、`a5`、`58mm`（`58×210 mm`）、`80mm`（`80×297 mm`）、`100x180`（`100×180 mm`） |
+| `--page-width <MM>` | — | 自定义页面宽度（毫米，覆盖 `--page-size` 宽度） |
+| `--page-height <MM>` | — | 自定义页面高度（毫米，覆盖 `--page-size` 高度） |
 | `--orientation <ORI>` | `portrait` | 页面方向：`portrait`（纵向）或 `landscape`（横向） |
 | `--margin-top <MM>` | `15.0` | 上边距（毫米） |
 | `--margin-right <MM>` | `15.0` | 右边距（毫米） |
@@ -400,6 +402,28 @@ wkrs \
 - **骑缝章切片**：将原图按正文页数做 100% 覆盖、无间隙无重叠的 `[x0..x1)` 垂直切片，贴齐每一页右边缘。
 - **封面与目录隔离**：水印、公章与骑缝章仅作用于正文页，封面、封底与目录页保持干净。
 
+### 热敏小票与电子面单（`58mm`、`80mm`、`100x180` 及自定义尺寸）
+
+`wkrs` 支持通过 `--page-width` / `--page-height`（单位毫米）指定任意纸张尺寸，并内置 POS 热敏小票与快递电子面单预设：
+
+- `58mm`（`58 × 210 mm`）— 58mm 窄幅热敏小票卷纸
+- `80mm`（`80 × 297 mm`）— 80mm 标准餐饮/零售热敏小票卷纸
+- `100x180`（`100 × 180 mm`）— 标准一联电子快递面单
+
+搭配 `--long-image --dpi 203` 可直接导出按内容高度自动裁切的 203 DPI 热敏打印位图（80mm 宽度精确为 `639 px`，无尾部空白浪费）：
+
+```bash
+# 导出 80mm 餐饮小票 203 DPI 位图（等价于 `make demo-receipt`）
+wkrs \
+  --page-size 80mm \
+  --margin-top 4 --margin-right 4 --margin-bottom 4 --margin-left 4 \
+  --long-image --dpi 203 \
+  examples/receipt_80mm.html examples/receipt_80mm.png
+
+# 自定义 100×150 mm 物流标签 PDF
+wkrs --page-width 100 --page-height 150 --margin-top 3 --margin-right 3 --margin-bottom 3 --margin-left 3 label.html label.pdf
+```
+
 ### 浏览器 / WebAssembly（`crates/wkrs-wasm`）
 
 `wkrs-core` 可在无系统字体依赖下直接编译至浏览器 WebAssembly（WASM）。零 CDN 浏览器 Web Worker 示例见 [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md)：
@@ -467,7 +491,7 @@ curl http://127.0.0.1:8080/health
 
 ### `POST /render-image`
 
-直接将 HTML/CSS 导出为 PNG 或 JPEG（`200 OK`，`Content-Type: image/png` 或 `image/jpeg`）。支持原始 `text/html`（默认 144 DPI PNG）或 `application/json`（字段：`html`、`format` `"png"|"jpeg"`、`dpi`、`quality` `1..=100`、`long_image`、`page`、`page_size`、`orientation`、`margin_{top,right,bottom,left}`）。
+直接将 HTML/CSS 导出为 PNG 或 JPEG（`200 OK`，`Content-Type: image/png` 或 `image/jpeg`）。支持原始 `text/html`（默认 144 DPI PNG）或 `application/json`（字段：`html`、`format` `"png"|"jpeg"`、`dpi`、`quality` `1..=100`、`long_image`、`page`、`page_size` 含 `"58mm"`/`"80mm"`/`"100x180"`、`page_width_mm`、`page_height_mm`、`orientation`、`margin_{top,right,bottom,left}`）。
 
 ```bash
 curl -X POST http://127.0.0.1:8080/render-image \
@@ -479,7 +503,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### 官方 SDK
 
 - **Go SDK**：[`sdks/go/`](../sdks/go/README.md)（`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`，Go 1.22+，纯标准库）
-- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.2.0`，零运行时依赖）
+- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.3.0`，零运行时依赖）
 
 #### 模式一：原始 HTML（`Content-Type: text/html`，默认）
 
@@ -539,7 +563,9 @@ curl -X POST http://127.0.0.1:8080/render \
 | `paging_seal_width` | `f32`（mm） | `42.0` | 未切片总宽度 |
 | `paging_seal_y` | `f32` | `0.5` | 右边缘垂直居中比例（`0.0..=1.0`） |
 | `paging_seal_opacity` | `f32` | `0.9` | 骑缝章透明度 |
-| `page_size` | `string` | 服务端默认值 | `"A4"`、`"Letter"`、`"Legal"`、`"A3"`、`"A5"`（不区分大小写） |
+| `page_size` | `string` | 服务端默认值 | `"A4"`、`"Letter"`、`"Legal"`、`"A3"`、`"A5"`、`"58mm"`、`"80mm"`、`"100x180"`（不区分大小写） |
+| `page_width_mm` | `f32`（mm） | `null` | 自定义页面宽度（毫米，覆盖 `page_size` 宽度） |
+| `page_height_mm` | `f32`（mm） | `null` | 自定义页面高度（毫米，覆盖 `page_size` 高度） |
 | `orientation` | `string` | 服务端默认值 | `"portrait"` 或 `"landscape"` |
 | `margin_top` | `f32`（mm） | 服务端默认值 | 上边距 |
 | `margin_right` | `f32`（mm） | 服务端默认值 | 右边距 |

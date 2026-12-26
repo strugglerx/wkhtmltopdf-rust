@@ -14,6 +14,8 @@ public final class ImageRequest {
     private final Boolean longImage;
     private final Integer page;
     private final PageSize pageSize;
+    private final Float pageWidthMm;
+    private final Float pageHeightMm;
     private final Orientation orientation;
     private final Float marginTop;
     private final Float marginRight;
@@ -28,6 +30,8 @@ public final class ImageRequest {
         this.longImage = b.longImage;
         this.page = b.page;
         this.pageSize = b.pageSize;
+        this.pageWidthMm = b.pageWidthMm;
+        this.pageHeightMm = b.pageHeightMm;
         this.orientation = b.orientation;
         this.marginTop = b.marginTop;
         this.marginRight = b.marginRight;
@@ -51,6 +55,8 @@ public final class ImageRequest {
                 .field("long_image", longImage)
                 .field("page", page)
                 .field("page_size", pageSize != null ? pageSize.toJsonValue() : null)
+                .field("page_width_mm", pageWidthMm)
+                .field("page_height_mm", pageHeightMm)
                 .field("orientation", orientation != null ? orientation.toJsonValue() : null)
                 .field("margin_top", marginTop)
                 .field("margin_right", marginRight)
@@ -66,6 +72,8 @@ public final class ImageRequest {
     public Boolean getLongImage() { return longImage; }
     public Integer getPage() { return page; }
     public PageSize getPageSize() { return pageSize; }
+    public Float getPageWidthMm() { return pageWidthMm; }
+    public Float getPageHeightMm() { return pageHeightMm; }
     public Orientation getOrientation() { return orientation; }
     public Float getMarginTop() { return marginTop; }
     public Float getMarginRight() { return marginRight; }
@@ -80,6 +88,8 @@ public final class ImageRequest {
         private Boolean longImage;
         private Integer page;
         private PageSize pageSize;
+        private Float pageWidthMm;
+        private Float pageHeightMm;
         private Orientation orientation;
         private Float marginTop;
         private Float marginRight;
@@ -129,6 +139,22 @@ public final class ImageRequest {
 
         public Builder pageSize(PageSize pageSize) {
             this.pageSize = Objects.requireNonNull(pageSize, "pageSize must not be null");
+            return this;
+        }
+
+        public Builder pageWidthMm(float widthMm) {
+            if (!Float.isFinite(widthMm) || widthMm <= 0.0f) {
+                throw new IllegalArgumentException("pageWidthMm must be positive and finite, got: " + widthMm);
+            }
+            this.pageWidthMm = widthMm;
+            return this;
+        }
+
+        public Builder pageHeightMm(float heightMm) {
+            if (!Float.isFinite(heightMm) || heightMm <= 0.0f) {
+                throw new IllegalArgumentException("pageHeightMm must be positive and finite, got: " + heightMm);
+            }
+            this.pageHeightMm = heightMm;
             return this;
         }
 

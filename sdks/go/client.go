@@ -495,7 +495,7 @@ func (c *CLIClient) buildRenderPDFArgs(opts RenderOptions, tmpDir, inputPath, ou
 		args = append(args, "--paging-seal-opacity", formatFloat(*opts.PagingSealOpacity))
 	}
 
-	args = c.appendPageArgs(args, opts.PageSize, opts.Orientation, opts.MarginTop, opts.MarginRight, opts.MarginBottom, opts.MarginLeft)
+	args = c.appendPageArgs(args, opts.PageSize, opts.PageWidthMM, opts.PageHeightMM, opts.Orientation, opts.MarginTop, opts.MarginRight, opts.MarginBottom, opts.MarginLeft)
 	args = append(args, inputPath, outputPath)
 	return args, nil
 }
@@ -519,14 +519,20 @@ func (c *CLIClient) buildRenderImageArgs(opts ImageOptions, inputPath, outputPat
 	if opts.Page != nil {
 		args = append(args, "--page", strconv.Itoa(*opts.Page))
 	}
-	args = c.appendPageArgs(args, opts.PageSize, opts.Orientation, opts.MarginTop, opts.MarginRight, opts.MarginBottom, opts.MarginLeft)
+	args = c.appendPageArgs(args, opts.PageSize, opts.PageWidthMM, opts.PageHeightMM, opts.Orientation, opts.MarginTop, opts.MarginRight, opts.MarginBottom, opts.MarginLeft)
 	args = append(args, inputPath, outputPath)
 	return args
 }
 
-func (c *CLIClient) appendPageArgs(args []string, ps PageSize, ori Orientation, top, right, bottom, left *float32) []string {
+func (c *CLIClient) appendPageArgs(args []string, ps PageSize, pageWidthMM, pageHeightMM *float32, ori Orientation, top, right, bottom, left *float32) []string {
 	if ps != "" {
 		args = append(args, "--page-size", strings.ToLower(string(ps)))
+	}
+	if pageWidthMM != nil {
+		args = append(args, "--page-width", formatFloat(*pageWidthMM))
+	}
+	if pageHeightMM != nil {
+		args = append(args, "--page-height", formatFloat(*pageHeightMM))
 	}
 	if ori != "" {
 		args = append(args, "--orientation", strings.ToLower(string(ori)))

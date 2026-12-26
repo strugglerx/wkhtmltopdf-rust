@@ -2,6 +2,15 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.3.0] - 2026-12-27
+
+### Added
+- **Custom Page Dimensions (`--page-width` / `--page-height`)**: Override either or both paper dimensions in millimeters (`--page-width <MM>`, `--page-height <MM>` on CLI; `page_width_mm` / `page_height_mm` in HTTP `POST /render`, `POST /render-image`, and Browser WebAssembly `options_json`).
+- **Thermal Receipt & Shipping Label Presets (`--page-size`)**: Added `58mm` (`58 × 210 mm`, `Receipt58`), `80mm` (`80 × 297 mm`, `Receipt80`), and `100x180` (`100 × 180 mm`, `Label100x180`) presets designed for POS thermal printers and express waybills.
+- **Auto-Trimmed 203 DPI Roll Output**: Combined with `--long-image --dpi 203`, `wkrs` renders pixel-accurate thermal receipt images (`80 mm × 203 DPI ≈ 639 px` wide) tightly trimmed to content height with zero trailing paper waste.
+- **Realistic 80mm POS Receipt Showcase**: Added `examples/receipt_80mm.html`, `make demo-receipt`, and visual preview `docs/assets/preview_receipt.jpg`.
+- **Full SDK & WASM Parity**: Mirrored `58mm`/`80mm`/`100x180` presets and `page_width_mm`/`page_height_mm` across `crates/wkrs-wasm`, Go SDK (`sdks/go/`), and Java 11+ SDK (`sdks/java/`, bumped to `0.3.0`).
+
 ## [0.2.1] - 2026-12-27
 
 ### Added & Improved

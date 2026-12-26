@@ -136,7 +136,9 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--page-size <SIZE>` | `a4` | Paper size: `a4`, `letter`, `legal`, `a3`, `a5` |
+| `--page-size <SIZE>` | `a4` | Paper size: `a4`, `letter`, `legal`, `a3`, `a5`, `58mm` (`58×210 mm`), `80mm` (`80×297 mm`), `100x180` (`100×180 mm`) |
+| `--page-width <MM>` | — | Custom page width in millimeters (overrides `--page-size` width) |
+| `--page-height <MM>` | — | Custom page height in millimeters (overrides `--page-size` height) |
 | `--orientation <ORI>` | `portrait` | Orientation: `portrait` or `landscape` |
 | `--margin-top <MM>` | `15.0` | Top page margin in millimeters |
 | `--margin-right <MM>` | `15.0` | Right page margin in millimeters |
@@ -400,6 +402,28 @@ wkrs \
 - **Paging seal slicing**: Divides the PNG horizontally across the body pages with exact non-overlapping `[x0..x1)` strips covering 100% of the seal width flush against the right edge.
 - **Covers & TOC**: Watermarks, stamps, and paging seals apply to body pages only — front/back covers and TOC remain clean.
 
+### Thermal Receipts & Shipping Labels (`58mm`, `80mm`, `100x180`, Custom Dimensions)
+
+`wkrs` supports arbitrary paper sizes via `--page-width` / `--page-height` (mm) plus built-in presets for POS thermal printers and logistics waybills:
+
+- `58mm` (`58 × 210 mm`) — compact 58mm thermal receipt roll
+- `80mm` (`80 × 297 mm`) — standard 80mm POS receipt roll
+- `100x180` (`100 × 180 mm`) — standard express shipping label / waybill
+
+Pair with `--long-image --dpi 203` to produce auto-trimmed 203 DPI thermal printer images (`80 mm × 203 DPI ≈ 639 px` wide):
+
+```bash
+# Render 80mm Chinese POS receipt at 203 DPI (or run `make demo-receipt`)
+wkrs \
+  --page-size 80mm \
+  --margin-top 4 --margin-right 4 --margin-bottom 4 --margin-left 4 \
+  --long-image --dpi 203 \
+  examples/receipt_80mm.html examples/receipt_80mm.png
+
+# Custom 100x150mm shipping label PDF
+wkrs --page-width 100 --page-height 150 --margin-top 3 --margin-right 3 --margin-bottom 3 --margin-left 3 label.html label.pdf
+```
+
 ### Browser / WebAssembly (`crates/wkrs-wasm`)
 
 `wkrs-core` compiles cleanly to WebAssembly (WASM) without system fonts. See [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md) for the standalone zero-CDN Web Worker demo:
@@ -467,7 +491,7 @@ curl http://127.0.0.1:8080/health
 
 ### `POST /render-image`
 
-Exports HTML/CSS directly to PNG or JPEG (`200 OK`, `Content-Type: image/png` or `image/jpeg`). Accepts raw `text/html` (returns PNG at 144 DPI) or `application/json` with `html`, `format` (`"png"|"jpeg"`), `dpi`, `quality` (`1..=100`), `long_image`, `page`, `page_size`, `orientation`, and `margin_{top,right,bottom,left}`.
+Exports HTML/CSS directly to PNG or JPEG (`200 OK`, `Content-Type: image/png` or `image/jpeg`). Accepts raw `text/html` (returns PNG at 144 DPI) or `application/json` with `html`, `format` (`"png"|"jpeg"`), `dpi`, `quality` (`1..=100`), `long_image`, `page`, `page_size` (including `"58mm"`, `"80mm"`, `"100x180"`), `page_width_mm`, `page_height_mm`, `orientation`, and `margin_{top,right,bottom,left}`.
 
 ```bash
 curl -X POST http://127.0.0.1:8080/render-image \
@@ -479,7 +503,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### Official SDKs
 
 - **Go SDK**: [`sdks/go/`](../sdks/go/README.md) (`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, pure stdlib)
-- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.2.0`, zero runtime deps)
+- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.3.0`, zero runtime deps)
 
 #### Mode 1: Raw HTML (`Content-Type: text/html`, default)
 
@@ -539,7 +563,9 @@ All fields except `html` are optional:
 | `paging_seal_width` | `f32` (mm) | `42.0` | Full un-sliced seal width |
 | `paging_seal_y` | `f32` | `0.5` | Vertical center ratio (`0.0..=1.0`) |
 | `paging_seal_opacity` | `f32` | `0.9` | Paging seal opacity |
-| `page_size` | `string` | server default | `"A4"`, `"Letter"`, `"Legal"`, `"A3"`, `"A5"` (case-insensitive) |
+| `page_size` | `string` | server default | `"A4"`, `"Letter"`, `"Legal"`, `"A3"`, `"A5"`, `"58mm"`, `"80mm"`, `"100x180"` (case-insensitive) |
+| `page_width_mm` | `f32` (mm) | `null` | Custom page width in millimeters (overrides `page_size` width) |
+| `page_height_mm` | `f32` (mm) | `null` | Custom page height in millimeters (overrides `page_size` height) |
 | `orientation` | `string` | server default | `"portrait"` or `"landscape"` |
 | `margin_top` | `f32` (mm) | server default | Top margin |
 | `margin_right` | `f32` (mm) | server default | Right margin |

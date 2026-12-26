@@ -136,6 +136,8 @@ public final class WkrsCliClient implements WkrsClient {
             addPageArgs(
                     cmd,
                     request.getPageSize(),
+                    request.getPageWidthMm(),
+                    request.getPageHeightMm(),
                     request.getOrientation(),
                     request.getMarginTop(),
                     request.getMarginRight(),
@@ -182,6 +184,8 @@ public final class WkrsCliClient implements WkrsClient {
             addPageArgs(
                     cmd,
                     request.getPageSize(),
+                    request.getPageWidthMm(),
+                    request.getPageHeightMm(),
                     request.getOrientation(),
                     request.getMarginTop(),
                     request.getMarginRight(),
@@ -219,6 +223,8 @@ public final class WkrsCliClient implements WkrsClient {
     private void addPageArgs(
             List<String> cmd,
             PageSize pageSize,
+            Float pageWidthMm,
+            Float pageHeightMm,
             Orientation orientation,
             Float marginTop,
             Float marginRight,
@@ -229,6 +235,8 @@ public final class WkrsCliClient implements WkrsClient {
             cmd.add("--page-size");
             cmd.add(pageSize.toCliValue());
         }
+        addOptionalArg(cmd, "--page-width", pageWidthMm);
+        addOptionalArg(cmd, "--page-height", pageHeightMm);
         if (orientation != null) {
             cmd.add("--orientation");
             cmd.add(orientation.toCliValue());

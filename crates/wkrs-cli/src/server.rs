@@ -79,6 +79,8 @@ struct RenderJsonRequest {
     paging_seal_y: Option<f32>,
     paging_seal_opacity: Option<f32>,
     page_size: Option<PageSize>,
+    page_width_mm: Option<f32>,
+    page_height_mm: Option<f32>,
     orientation: Option<Orientation>,
     margin_top: Option<f32>,
     margin_right: Option<f32>,
@@ -97,6 +99,8 @@ struct RenderImageJsonRequest {
     long_image: bool,
     page: Option<usize>,
     page_size: Option<PageSize>,
+    page_width_mm: Option<f32>,
+    page_height_mm: Option<f32>,
     orientation: Option<Orientation>,
     margin_top: Option<f32>,
     margin_right: Option<f32>,
@@ -157,9 +161,15 @@ async fn render_handler(
             }
         };
         let mut opts = (*state.default_options).clone();
+        if let Some(err) = validate_custom_page_dims(req.page_width_mm, req.page_height_mm) {
+            return (StatusCode::BAD_REQUEST, err).into_response();
+        }
         if let Some(ps) = req.page_size {
             opts.page_size = ps;
         }
+        opts.page_size = opts
+            .page_size
+            .resolve_custom(req.page_width_mm, req.page_height_mm);
         if let Some(ori) = req.orientation {
             opts.orientation = ori;
         }
@@ -386,9 +396,15 @@ async fn render_image_handler(
         };
 
         let mut opts = (*state.default_options).clone();
+        if let Some(err) = validate_custom_page_dims(req.page_width_mm, req.page_height_mm) {
+            return (StatusCode::BAD_REQUEST, err).into_response();
+        }
         if let Some(ps) = req.page_size {
             opts.page_size = ps;
         }
+        opts.page_size = opts
+            .page_size
+            .resolve_custom(req.page_width_mm, req.page_height_mm);
         if let Some(ori) = req.orientation {
             opts.orientation = ori;
         }
@@ -518,10 +534,57 @@ async fn render_image_handler(
     }
 }
 
+fn validate_custom_page_dims(width_mm: Option<f32>, height_mm: Option<f32>) -> Option<String> {
+    if let Some(w) = width_mm
+        && (!w.is_finite() || w <= 0.0)
+    {
+        return Some(format!(
+            "page_width_mm must be a positive finite number, got {w}"
+        ));
+    }
+    if let Some(h) = height_mm
+        && (!h.is_finite() || h <= 0.0)
+    {
+        return Some(format!(
+            "page_height_mm must be a positive finite number, got {h}"
+        ));
+    }
+    None
+}
+
 fn strip_data_uri_prefix(s: &str) -> &str {
     if let Some((_, payload)) = s.split_once(',') {
         payload
     } else {
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_requests_deserialize_thermal_presets_and_custom_dimensions() {
+        for (raw, expected) in [
+            (r#""58mm""#, PageSize::Receipt58),
+            (r#""receipt58""#, PageSize::Receipt58),
+            (r#""80mm""#, PageSize::Receipt80),
+            (r#""receipt80""#, PageSize::Receipt80),
+            (r#""100x180""#, PageSize::Label100x180),
+            (r#""label100x180""#, PageSize::Label100x180),
+        ] {
+            let parsed: PageSize = serde_json::from_str(raw).unwrap();
+            assert_eq!(parsed, expected);
+        }
+
+        let img_req: RenderImageJsonRequest = serde_json::from_str(
+            r#"{"html":"<p>ok</p>","page_size":"80mm","page_width_mm":76.5,"page_height_mm":120,"long_image":true}"#,
+        )
+        .unwrap();
+        assert_eq!(img_req.page_size, Some(PageSize::Receipt80));
+        assert_eq!(img_req.page_width_mm, Some(76.5));
+        assert_eq!(img_req.page_height_mm, Some(120.0));
+        assert!(img_req.long_image);
     }
 }

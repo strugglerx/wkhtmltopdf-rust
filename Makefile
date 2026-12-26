@@ -9,7 +9,7 @@ DEMO_FOOTER := examples/footer.html
 DEMO_HTML := examples/demo.html
 DEMO_PDF := examples/demo.pdf
 
-.PHONY: help build release demo demo-image stress bench wasm-check wasm-build wasm-demo serve check test fmt lint size install clean
+.PHONY: help build release demo demo-image demo-receipt stress bench wasm-check wasm-build wasm-demo serve check test fmt lint size install clean
 
 help: ## Show this help message
 	@awk 'BEGIN {FS = ":.*##"; printf "Usage:\n  make \033[36m<target>\033[0m\n\nTargets:\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -26,6 +26,9 @@ demo: ## Render showcase PDF (cover + TOC + header/footer + back cover)
 demo-image: release ## Render showcase PNG long-image & cover preview
 	./$(RELEASE_BIN) --long-image --dpi 144 examples/report_images.html examples/report_images.png
 	./$(RELEASE_BIN) --page 1 --dpi 144 --cover $(DEMO_COVER) $(DEMO_HTML) examples/demo_p1.png
+
+demo-receipt: release ## Render 80mm POS thermal receipt PNG at 203 DPI
+	./$(RELEASE_BIN) --page-size 80mm --margin-top 4 --margin-right 4 --margin-bottom 4 --margin-left 4 --long-image --dpi 203 examples/receipt_80mm.html examples/receipt_80mm.png
 
 stress: release ## Render all 4 real-world stress & enterprise reports
 	./$(RELEASE_BIN) --margin-top 18 --margin-bottom 18 --header-left "wkrs 图文与 Grid 报告" --header-right "{{section}}" --header-line --footer-left "wkrs Image Suite" --footer-right "第 {{page}} 页 / 共 {{total_pages}} 页" --footer-line examples/report_images.html examples/report_images.pdf

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 0;
+  background: #ffffff;
+  color: #111111;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.receipt {
+  width: 100%;
+  padding: 2px 0 4px 0;
+}
+.center {
+  text-align: center;
+}
+.shop-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 2px;
+}
+.shop-sub {
+  font-size: 10px;
+  color: #444444;
+}
+.pickup-box {
+  margin: 8px 0 6px 0;
+  padding: 6px 0;
+  border-top: 1px dashed #222222;
+  border-bottom: 1px dashed #222222;
+  text-align: center;
+}
+.pickup-label {
+  font-size: 10px;
+  color: #444444;
+}
+.pickup-num {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  line-height: 1.25;
+}
+.meta {
+  font-size: 10px;
+  color: #222222;
+  margin: 6px 0;
+}
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+.divider-dashed {
+  border-bottom: 1px dashed #333333;
+  margin: 6px 0;
+}
+.divider-dotted {
+  border-bottom: 1px dotted #666666;
+  margin: 5px 0;
+}
+.divider-double {
+  border-bottom: 1.5px solid #111111;
+  margin: 6px 0;
+}
+.item-head {
+  display: flex;
+  font-size: 10px;
+  color: #444444;
+  font-weight: 700;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #222222;
+  margin-bottom: 4px;
+}
+.item-row {
+  display: flex;
+  align-items: baseline;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+.col-name {
+  flex: 1;
+  padding-right: 6px;
+}
+.col-qty {
+  width: 34px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.col-price {
+  width: 54px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.item-note {
+  font-size: 9.5px;
+  color: #555555;
+  margin: -2px 0 4px 8px;
+}
+.sum-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  margin-bottom: 3px;
+}
+.total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 4px 0 2px 0;
+}
+.pay-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #333333;
+  margin-top: 2px;
+}
+.footer {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 10px;
+  color: #333333;
+  line-height: 1.5;
+}
+.footer-bold {
+  font-weight: 700;
+  color: #111111;
+  margin-bottom: 2px;
+}
+</style>
+</head>
+<body>
+  <div class="receipt">
+    <div class="center">
+      <div class="shop-name">星辰食光 · 现炒小馆</div>
+      <div class="shop-sub">高新区天府软件园 C 区店</div>
+      <div class="shop-sub">电话: 028-8888-2026</div>
+    </div>
+
+    <div class="pickup-box">
+      <div class="pickup-label">取餐号 · 堂食</div>
+      <div class="pickup-num">A028</div>
+    </div>
+
+    <div class="meta">
+      <div class="meta-row"><span>单号</span><span>2026122701580028</span></div>
+      <div class="meta-row"><span>桌台</span><span>大厅 12 号桌（3 人）</span></div>
+      <div class="meta-row"><span>时间</span><span>2026-12-27 12:18:42</span></div>
+      <div class="meta-row"><span>收银</span><span>02 号机 · 林晓</span></div>
+    </div>
+
+    <div class="item-head">
+      <span class="col-name">菜品名称</span>
+      <span class="col-qty">数量</span>
+      <span class="col-price">小计</span>
+    </div>
+
+    <div class="item-row">
+      <span class="col-name">招牌小炒黄牛肉</span>
+      <span class="col-qty">x1</span>
+      <span class="col-price">¥58.00</span>
+    </div>
+    <div class="item-note">中辣 · 多加香菜</div>
+
+    <div class="item-row">
+      <span class="col-name">青椒皮蛋擂茄子</span>
+      <span class="col-qty">x1</span>
+      <span class="col-price">¥26.00</span>
+    </div>
+
+    <div class="item-row">
+      <span class="col-name">砂锅老火玉米排骨汤</span>
+      <span class="col-qty">x1</span>
+      <span class="col-price">¥48.00</span>
+    </div>
+
+    <div class="item-row">
+      <span class="col-name">五常稻花香米饭</span>
+      <span class="col-qty">x3</span>
+      <span class="col-price">¥12.00</span>
+    </div>
+
+    <div class="item-row">
+      <span class="col-name">冰镇杨梅酸梅汤</span>
+      <span class="col-qty">x2</span>
+      <span class="col-price">¥24.00</span>
+    </div>
+
+    <div class="divider-dotted"></div>
+
+    <div class="sum-row"><span>菜品原价（共 8 件）</span><span>¥168.00</span></div>
+    <div class="sum-row"><span>会员专享折扣（9.5 折）</span><span>-¥8.40</span></div>
+    <div class="sum-row"><span>午市满减优惠券</span><span>-¥15.00</span></div>
+    <div class="sum-row"><span>餐具费（免收）</span><span>¥0.00</span></div>
+
+    <div class="divider-double"></div>
+
+    <div class="total-row">
+      <span>实付金额</span>
+      <span>¥144.60</span>
+    </div>
+    <div class="pay-row"><span>支付方式</span><span>微信支付（尾号 6842）</span></div>
+    <div class="pay-row"><span>本次积分</span><span>+145 分</span></div>
+
+    <div class="divider-dashed"></div>
+
+    <div class="footer">
+      <div class="footer-bold">请留意叫号屏，凭此小票取餐</div>
+      <div>如需电子发票，请当日扫码开具</div>
+      <div>谢谢惠顾，祝您用餐愉快！</div>
+    </div>
+  </div>
+</body>
+</html>

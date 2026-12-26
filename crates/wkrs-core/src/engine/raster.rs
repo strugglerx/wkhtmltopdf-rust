@@ -210,4 +210,75 @@ mod tests {
         assert!((jpg_pages[0].width as i32 - 1191).abs() <= 3);
         assert!((jpg_pages[0].height as i32 - 1684).abs() <= 3);
     }
+
+    #[test]
+    fn renders_80mm_receipt_long_image_at_203_dpi() {
+        use crate::engine::Margins;
+        use crate::engine::chrome::ChromeConfig;
+        use crate::pipeline::{DocumentPipelineRequest, render_long_image_pdf};
+        use crate::types::{PageSize, TocTheme};
+
+        let html = r#"<!DOCTYPE html><html><body style="margin:0;padding:0;background:#fff;font-size:11px;">
+            <div style="text-align:center;font-weight:700;padding:4px 0;">TEST RECEIPT</div>
+            <div style="border-bottom:1px dashed #333;margin:4px 0;"></div>
+            <div style="display:flex;justify-content:space-between;padding:2px 0;">
+                <span>Coffee x2</span><span>$9.00</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:2px 0;">
+                <span>Total</span><span>$9.00</span>
+            </div>
+        </body></html>"#;
+
+        let req = DocumentPipelineRequest {
+            body_html: html.to_string(),
+            cover_html: None,
+            back_cover_html: None,
+            toc: false,
+            toc_title: "目录".to_string(),
+            toc_subtitle: None,
+            toc_theme: TocTheme::default(),
+            toc_depth: 3,
+            toc_css: None,
+            toc_html: None,
+            toc_header_footer: false,
+            toc_header_html: None,
+            toc_footer_html: None,
+            options: RenderOptions {
+                page_size: PageSize::Receipt80,
+                margins: Margins::from_mm(4.0, 4.0, 4.0, 4.0),
+                ..Default::default()
+            },
+            chrome: ChromeConfig::default(),
+            watermark: None,
+            stamp: None,
+            paging_seal: None,
+        };
+
+        let pdf = render_long_image_pdf(&req).expect("80mm long-image PDF should render");
+        let pages = rasterize_pdf_pages(
+            pdf,
+            &RasterOptions {
+                format: OutputImageFormat::Png,
+                dpi: 203.0,
+                quality: 88,
+                page: Some(1),
+            },
+        )
+        .expect("203 DPI receipt rasterization should succeed");
+
+        assert_eq!(pages.len(), 1);
+        assert!(pages[0].bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        // 80mm * 203 dpi / 25.4 mm/in ≈ 639.37 px
+        assert!(
+            (pages[0].width as i32 - 639).abs() <= 2,
+            "expected ~639px width at 203 DPI for 80mm receipt, got {}",
+            pages[0].width
+        );
+        // Auto-trimmed height must be compact (far shorter than a full 297mm roll = ~2374px).
+        assert!(
+            pages[0].height > 80 && pages[0].height < 800,
+            "expected auto-trimmed receipt height, got {}px",
+            pages[0].height
+        );
+    }
 }

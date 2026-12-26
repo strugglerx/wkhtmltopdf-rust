@@ -33,13 +33,17 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2" width="66%">
+    <td align="center" width="33%">
       <img src="docs/assets/preview_landscape.jpg" alt="Auto-Switched Landscape Table with Watermark and Paging Seal" width="100%" /><br/>
-      <sub><b>Mixed Portrait → Landscape A4</b><br/>9-col wide table · repeating <code>&lt;thead&gt;</code> · tiled watermark · right-edge paging seal (骑缝章)</sub>
+      <sub><b>Mixed Portrait → Landscape A4</b><br/>9-col wide table · repeating <code>&lt;thead&gt;</code> · watermark · 骑缝章</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/preview_seal.jpg" alt="Portrait Signature Page with Official Red Seal" width="100%" /><br/>
       <sub><b>Official Red Seal &amp; Paging Seal</b><br/>Transparent RGBA PNG stamp · <code>--stamp-pages last</code></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_receipt.jpg" alt="80mm POS Thermal Receipt Preview" width="72%" /><br/>
+      <sub><b>80mm POS Thermal Receipt</b><br/><code>--page-size 80mm --long-image --dpi 203</code> · auto-trimmed roll</sub>
     </td>
   </tr>
 </table>
@@ -61,7 +65,7 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
 1. **High-concurrency microservices & Kubernetes billing/SaaS reports** — replace heavy Chromium sidecars with a single `wkrs --serve` binary (`46.0 ms` warm average) to slash container RAM and tail latency.
 2. **Enterprise, finance, bidding & e-contract archiving** — assemble full-bleed covers, Word-style Auto-TOC with PDF bookmarks, mid-document Landscape wide tables, transparent RGBA official red stamps, and cross-page paging seals (骑缝章) in one pass.
 3. **Privacy-sensitive & air-gapped client-side PDF generation (WASM)** — render medical records, academic transcripts, or insurance policies inside a browser Web Worker (`2.06 MiB` gzip-9) with zero server compute and zero sensitive data leaving the user's device.
-4. **Marketing & ops HTML-to-image sharing** — export crisp 2× Retina PNG/JPEG snapshots and continuous `--long-image` posters (`--dpi 144`) as a pure-Rust `wkhtmltoimage` replacement.
+4. **POS thermal receipts, shipping labels & HTML-to-image sharing** — render pixel-accurate `58mm` / `80mm` POS rolls (`--long-image --dpi 203`), `100×180 mm` express waybills, custom `--page-width`/`--page-height` tickets, and 2× Retina PNG/JPEG posters as a pure-Rust `wkhtmltoimage` replacement.
 5. **Drop-in migration for Go / Java / legacy `wkhtmltopdf` stacks** — ships native `linux-amd64` / `linux-arm64` / macOS / Windows binaries alongside zero-dependency Go 1.22+ and Java 11+ SDKs.
 
 ## Highlights
@@ -134,7 +138,7 @@ make size
 make install
 ```
 
-Run `make help` to list all available targets (`build`, `release`, `demo`, `stress`, `bench`, `wasm-check`, `serve`, `check`, `test`, `fmt`, `lint`, `size`, `install`, `clean`).
+Run `make help` to list all available targets (`build`, `release`, `demo`, `demo-image`, `demo-receipt`, `stress`, `bench`, `wasm-check`, `wasm-build`, `wasm-demo`, `serve`, `check`, `test`, `fmt`, `lint`, `size`, `install`, `clean`).
 
 ## Supported CSS & Media Matrix
 
@@ -143,7 +147,7 @@ Run `make help` to list all available targets (`build`, `release`, `demo`, `stre
 | **Layout** | CSS Flexbox, CSS Grid (`grid-template-columns`, `gap`), HTML Tables (column widths, borders, zebra striping, automatic repeating `<thead>` across pages) |
 | **Visuals** | Rounded corners (`border-radius` on cards, badges, progress bars, image clip paths), background fills, per-side borders, box/text colors |
 | **Images (`<img>`)** | Local relative/absolute PNG & JPEG (zero-decode header sizing + Krilla XObject deduplication), Base64 `data:image/{png,jpeg,jpg};base64,...`, CSS `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), atomic unbreakable image pagination |
-| **Pagination & Assembly** | Line-safe & row-safe slicing, `page-break-before: always` / `break-before: page`, `break-inside: avoid`, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), full-bleed `--cover` & `--back-cover`, two-pass `--toc` (`--toc-theme word\|modern\|classic\|executive\|minimal`, `--toc-subtitle`, `--toc-header-footer`, `--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`), real `dotted`/`dashed` CSS borders, nested `/Outlines` PDF bookmarks |
+| **Pagination & Assembly** | Line-safe & row-safe slicing, `page-break-before: always` / `break-before: page`, `break-inside: avoid`, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), custom `--page-width`/`--page-height` & `58mm`/`80mm`/`100x180` thermal presets, full-bleed `--cover` & `--back-cover`, two-pass `--toc` (`--toc-theme word\|modern\|classic\|executive\|minimal`, `--toc-subtitle`, `--toc-header-footer`, `--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`), real `dotted`/`dashed` CSS borders, nested `/Outlines` PDF bookmarks |
 | **Enterprise Overlays** | Tiled diagonal text watermarks (`--watermark*`), transparent PNG official red stamps (`--stamp*`), cross-page paging seals / 骑缝章 (`--paging-seal*`) |
 | **Headers & Footers** | Batched dynamic `--header-html`/`--footer-html` & shorthand 3-column bars (`{{page}}`, `{{total_pages}}`, `{{title}}`, `{{section}}`, `{{date}}`, `[page]`, `[topage]`, `[title]`, `[section]`) |
 | **Image Export** | Pure-Rust PNG/JPEG rasterization (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`) |
@@ -218,7 +222,9 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--quality <1..=100>` | `88` | JPEG encoding quality |
 | `--long-image` | `false` | Export entire HTML as one continuous tall image without page breaks |
 | `--page <N>` | — | Export a single 1-based page number to PNG/JPEG |
-| `--page-size <SIZE>` | `a4` | Target page size: `a4`, `letter`, `legal`, `a3`, `a5` |
+| `--page-size <SIZE>` | `a4` | Target page size: `a4`, `letter`, `legal`, `a3`, `a5`, `58mm`, `80mm`, `100x180` |
+| `--page-width <MM>` | — | Custom page width in millimeters (overrides `--page-size` width) |
+| `--page-height <MM>` | — | Custom page height in millimeters (overrides `--page-size` height) |
 | `--orientation <ORI>` | `portrait` | Page orientation: `portrait` or `landscape` |
 | `--margin-top <MM>` | `15.0` | Top page margin in millimeters |
 | `--margin-right <MM>` | `15.0` | Right page margin in millimeters |
@@ -314,7 +320,7 @@ curl -X POST http://127.0.0.1:8080/render \
   -o out.pdf
 ```
 
-Additional supported JSON fields: `toc_subtitle`, `toc_theme`, `toc_css`, `toc_html`, `toc_header_footer`, `toc_header_html`, `toc_footer_html`, `header_html`, `footer_html`, `header_center`, `header_spacing`, `footer_left`, `footer_center`, `footer_spacing`, `page_offset`, `no_header_on_first_page`, `no_footer_on_first_page`, `watermark`, `watermark_{opacity,angle,size}`, `stamp_{base64,pages,width,right,bottom,opacity,angle}`, and `paging_seal_{base64,width,y,opacity}`. Margin and spacing fields are in millimeters. See [docs/USAGE.md](docs/USAGE.md) for the complete schema and migration guide.
+Additional supported JSON fields: `page_width_mm`, `page_height_mm`, `toc_subtitle`, `toc_theme`, `toc_css`, `toc_html`, `toc_header_footer`, `toc_header_html`, `toc_footer_html`, `header_html`, `footer_html`, `header_center`, `header_spacing`, `footer_left`, `footer_center`, `footer_spacing`, `page_offset`, `no_header_on_first_page`, `no_footer_on_first_page`, `watermark`, `watermark_{opacity,angle,size}`, `stamp_{base64,pages,width,right,bottom,opacity,angle}`, and `paging_seal_{base64,width,y,opacity}`. Margin and spacing fields are in millimeters. See [docs/USAGE.md](docs/USAGE.md) for the complete schema and migration guide.
 
 ### Export Image (`POST /render-image`)
 
@@ -333,7 +339,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## Official SDKs
 
 - **Go SDK (`sdks/go/`)** — pure stdlib (`go 1.22`, `github.com/strugglerx/wkhtmltopdf-rust/sdks/go`), supports `HTTPClient` (`RenderPDF`, `RenderImage`, `Health`) and `CLIClient`. See [sdks/go/README.md](sdks/go/README.md).
-- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.2.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
+- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.3.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
 
 ```go
 // Go (HTTP)
@@ -365,6 +371,7 @@ byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
 - [x] Cargo Workspace (`wkrs-core`, `wkrs-cli`, `wkrs-wasm`) with Browser WebAssembly (WASM) & [`examples/wasm-demo/`](examples/wasm-demo/README.md)
 - [x] Pure-Rust PNG/JPEG image export (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`)
 - [x] Zero-dep Go SDK ([`sdks/go/`](sdks/go/README.md)) & Java 11+ SDK ([`sdks/java/`](sdks/java/README.md))
+- [x] Custom `--page-width`/`--page-height` & thermal receipt/label presets (`58mm`, `80mm`, `100x180`, 203 DPI `--long-image`)
 - [ ] CSS `@page` rules and custom page-size overrides inside stylesheets
 - [ ] Optional remote asset/image loading policy for self-contained documents
 
