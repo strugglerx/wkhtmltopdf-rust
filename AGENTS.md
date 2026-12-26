@@ -78,6 +78,7 @@ crates/
   - `sdks/go/` (`module github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, **zero third-party deps**).
   - `sdks/java/` (`io.github.wkrs:wkrs-java-sdk`, Java 11+, **zero runtime deps**, JUnit 5 test scope only).
 - **Bilingual Docs & Visual Previews**: Keep `README.md`, `README_ZH.md`, `docs/USAGE.md`, `docs/USAGE_ZH.md`, `docs/WASM_GUIDE.md`, `docs/WASM_GUIDE_ZH.md`, `CHANGELOG.md`, `Makefile`, and `docs/assets/` (`preview_*.jpg`, `architecture.svg`, `benchmark.svg`) in sync with code changes.
+- **No Raw `unknown` Triples in User-Facing Docs**: Never expose raw Rust/LLVM target triples containing `unknown` (e.g., `wasm32-unknown-unknown`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`) in user-facing prose, feature lists, or release names — use friendly labels (`Browser WebAssembly` / `WebAssembly (WASM)` / `ARM64 Linux` / `linux-amd64` / `linux-arm64`), reserving raw triples strictly for literal `rustup`/`cargo` CLI commands.
 
 ### Mandatory Pre-Commit Verification Checklist
 Before any commit or PR, run and verify all relevant checks pass with zero warnings:
