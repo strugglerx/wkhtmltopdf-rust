@@ -44,9 +44,29 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
   </tr>
 </table>
 
+## Why `wkrs`?
+
+### Quantified Comparison
+
+| Dimension | `wkrs` (Pure Rust) | Legacy `wkhtmltopdf` (QtWebKit) | Headless Chromium / Puppeteer / Gotenberg |
+| --- | --- | --- | --- |
+| **Deployment & Footprint** | Single **~15 MB** native binary (PDF + PNG/JPEG, zero browser) | Archived/unmaintained QtWebKit + brittle `.so` / Xvfb deps | **300–500 MB** Chromium binary + system font/GL libs |
+| **Modern CSS** | Native **Flexbox, CSS Grid, `border-radius`, `object-fit`, `border-collapse`, repeating `<thead>`** | Legacy WebKit — no modern Flexbox/Grid | Full browser CSS |
+| **Speed & Peak RSS** | **81.2 ms** cold CLI (6p) · **46.0 ms** warm HTTP (`--serve`) · **207.5 ms / 216.2 MB Peak RSS** on 32p 294-row stress test | Slow cold start, crashes on complex modern pages | Multi-second cold start, **300 MB–1 GB+** per browser tab/pool |
+| **Zero-Server Browser Mode** | **`5.40 MiB` raw / `2.06 MiB` `gzip -9`** WebAssembly runs locally in a Web Worker | Not supported | Not supported |
+| **Enterprise Report Pipeline** | Built-in Word-style Auto-TOC + PDF Outlines, full-bleed Cover/Back-Cover, mixed Portrait/Landscape, Watermark + Official Red Stamp + Paging Seal (骑缝章), PNG/JPEG `--long-image`, Go & Java SDKs | Partial XSLT TOC; no native seals, mixed orientation, or SDKs | Requires custom glue code + external PDF merge tools |
+
+### Ideal Use Cases
+
+1. **High-concurrency microservices & Kubernetes billing/SaaS reports** — replace heavy Chromium sidecars with a single `wkrs --serve` binary (`46.0 ms` warm average) to slash container RAM and tail latency.
+2. **Enterprise, finance, bidding & e-contract archiving** — assemble full-bleed covers, Word-style Auto-TOC with PDF bookmarks, mid-document Landscape wide tables, transparent RGBA official red stamps, and cross-page paging seals (骑缝章) in one pass.
+3. **Privacy-sensitive & air-gapped client-side PDF generation (WASM)** — render medical records, academic transcripts, or insurance policies inside a browser Web Worker (`2.06 MiB` gzip-9) with zero server compute and zero sensitive data leaving the user's device.
+4. **Marketing & ops HTML-to-image sharing** — export crisp 2× Retina PNG/JPEG snapshots and continuous `--long-image` posters (`--dpi 144`) as a pure-Rust `wkhtmltoimage` replacement.
+5. **Drop-in migration for Go / Java / legacy `wkhtmltopdf` stacks** — ships native `linux-amd64` / `linux-arm64` / macOS / Windows binaries alongside zero-dependency Go 1.22+ and Java 11+ SDKs.
+
 ## Highlights
 
-- **Zero headless browser**: Compiles to a single standalone native binary (`wkrs`, ~11–12 MB stripped LTO) with fast cold starts and low memory usage.
+- **Zero headless browser**: Compiles to a single standalone native binary (`wkrs`, **~15 MB** stripped LTO with full PDF + PNG/JPEG rasterizer; `15.4 MiB` at v0.1.0, trimmed to `14.4 MiB` in v0.2.x) with fast cold starts and low memory usage.
 - **Image export (`wkhtmltoimage` replacement)**: Pure-Rust PNG & JPEG rasterization (`hayro` + `jpeg-encoder`) supporting `--dpi`, `--quality`, continuous `--long-image`, single `--page`, and `POST /render-image`.
 - **Official Go & Java SDKs**: Zero-dependency stdlib Go SDK ([`sdks/go/`](sdks/go/README.md)) and zero-runtime-dep Java 11+ SDK ([`sdks/java/`](sdks/java/README.md)) covering both HTTP and CLI modes.
 - **Modern CSS layout via Blitz**: Parses HTML/CSS with [`blitz-html`](https://crates.io/crates/blitz-html) and [`blitz-dom`](https://crates.io/crates/blitz-dom) (powered by `stylo`, `taffy`, and `parley`) for Flexbox, Grid, rounded corners (`border-radius`), forced page breaks (`page-break-before: always` / `break-before: page`), `break-inside: avoid`, and automatic repeating `<thead>` across pages.

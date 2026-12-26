@@ -44,9 +44,29 @@
   </tr>
 </table>
 
+## 为什么选择 `wkrs`？（量化优势与典型场景）
+
+### 核心指标对比
+
+| 对比维度 | `wkrs`（纯 Rust） | 传统 `wkhtmltopdf`（QtWebKit） | Headless Chromium / Puppeteer / Gotenberg |
+| --- | --- | --- | --- |
+| **部署与镜像体积** | 单一 **~15 MB** 原生二进制（内置 PDF + PNG/JPEG，零浏览器） | 已归档停更的 QtWebKit + 脆弱的 `.so` / Xvfb 依赖 | **300–500 MB** Chromium + 大量系统图形/字体库 |
+| **现代 CSS 能力** | 原生支持 **Flexbox、CSS Grid、`border-radius`、`object-fit`、`border-collapse`、跨页重复 `<thead>`** | 老旧内核，不支持现代 Flexbox/Grid | 完整浏览器 CSS |
+| **渲染速度与峰值内存** | **81.2 ms** 冷启动 CLI（6 页）· **46.0 ms** 热态 HTTP（`--serve`）· 32 页 294 行压测仅 **207.5 ms / 216.2 MB 峰值 RSS** | 冷启动慢，复杂现代页面易错位或崩溃 | 秒级冷启动，单页签/浏览器池常驻 **300 MB–1 GB+** |
+| **浏览器零服务端模式（WASM）** | **`5.40 MiB` 原始 / `2.06 MiB` `gzip -9`**，纯前端 Web Worker 离线渲染 | 不支持 | 不支持 |
+| **企业报告原生管线** | 内置 Word 风格目录 + PDF 书签、全出血封面/封底、纵横混排、水印 + 透明电子红章 + 骑缝章、PNG/JPEG 长图及 Go/Java SDK | 仅支持 XSLT 目录；无印章/骑缝章、无纵横混排与官方 SDK | 需自行拼装脚本并额外引入 PDF 合并/盖章工具 |
+
+### 典型落地场景
+
+1. **高并发微服务 / K8s 账单、发票与 SaaS 报表导出** — 用单一 `wkrs --serve` 替代笨重的 Chromium 容器（热态均值 `46.0 ms`），大幅压缩容器内存与 P95 延迟。
+2. **政企、金融、招投标与电子合同归档** — 一次渲染完成封面、Word 风目录与书签、中途自动切换横向宽表、透明红色电子公章及右缘跨页**骑缝章**。
+3. **高隐私 / 离线内网浏览器端直出 PDF（WASM）** — 病历、成绩单、保单等敏感数据直接在浏览器 Web Worker 中渲染成 PDF（`2.06 MiB` gzip-9），**数据不出端、零服务端算力开销**。
+4. **运营海报与长图分享（替代 `wkhtmltoimage`）** — 纯 Rust 导出 2× Retina 高清 PNG/JPEG 单页或无分页连续长图（`--long-image --dpi 144`）。
+5. **Go / Java / 存量 `wkhtmltopdf` 平滑迁移** — 原生提供 `linux-amd64` / `linux-arm64`（信创/ARM 服务器）/ macOS / Windows 发行包与零依赖 Go 1.22+ / Java 11+ SDK。
+
 ## 核心特性
 
-- **零无头浏览器**：编译为单个原生二进制文件（`wkrs`，Release LTO + strip 约 11–12 MB），冷启动快、内存占用低。
+- **零无头浏览器**：编译为单个原生二进制文件（`wkrs`，内置 PDF + PNG/JPEG 光栅化，Release LTO + strip 约 **15 MB**；v0.1.0 为 `15.4 MiB`，v0.2.x 精简至 `14.4 MiB`），冷启动快、内存占用低。
 - **图片导出（完整替代 `wkhtmltoimage`）**：基于纯 Rust（`hayro` + `jpeg-encoder`）输出高清 PNG/JPEG，支持 `--dpi`、`--quality`、连续长图 `--long-image`、指定单页 `--page` 及 `POST /render-image`。
 - **官方 Go / Java SDK**：零第三方依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与零运行时依赖 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)），均同时支持 HTTP 与 CLI 模式。
 - **基于 Blitz 的现代 CSS 排版**：使用 [`blitz-html`](https://crates.io/crates/blitz-html) 与 [`blitz-dom`](https://crates.io/crates/blitz-dom)（底层集成 `stylo`、`taffy` 与 `parley`），支持 Flexbox、Grid、圆角边框（`border-radius`）、强制分页（`page-break-before: always` / `break-before: page`）、`break-inside: avoid`，以及跨页表格自动重复 `<thead>`。
