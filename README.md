@@ -5,12 +5,13 @@
 [![License: MIT-NoClaude (MITNC-1.0)](https://img.shields.io/badge/License-MIT--NoClaude%20(MITNC--1.0)-red.svg)](LICENSE)
 [![CI](https://github.com/strugglerx/wkhtmltopdf-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/strugglerx/wkhtmltopdf-rust/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/strugglerx/wkhtmltopdf-rust)](https://github.com/strugglerx/wkhtmltopdf-rust/releases)
+[![WASM Playground](https://img.shields.io/badge/Live%20Demo-WASM%20Playground-0ea5e9.svg)](https://strugglerx.github.io/wkhtmltopdf-rust/)
 
 A pure-Rust HTML/CSS to vector PDF rendering engine designed as a lightweight, modern replacement for `wkhtmltopdf`.
 
 No Chromium. No Qt WebKit. No headless browser process overhead.
 
-> **Full Documentation:** [Usage Guide (English)](docs/USAGE.md) · [使用指南（中文）](docs/USAGE_ZH.md) · [WASM Browser Guide](docs/WASM_GUIDE.md) · [Changelog](CHANGELOG.md)
+> **Live Demo & Docs:** [**Try WASM Playground Online**](https://strugglerx.github.io/wkhtmltopdf-rust/) · [Usage Guide (English)](docs/USAGE.md) · [使用指南（中文）](docs/USAGE_ZH.md) · [WASM Browser Guide](docs/WASM_GUIDE.md) · [Changelog](CHANGELOG.md)
 
 ## Visual Showcase
 
@@ -52,7 +53,7 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
 - **Vector PDF & CJK subsetting via Krilla**: Emits crisp, selectable vector PDFs using [`krilla`](https://crates.io/crates/krilla) with shared single-pass font subsetting (including TTF/OTF/TTC collections for CJK text) and real nested PDF outline bookmarks.
 - **Native multi-document report pipeline**: Combines a full-bleed `--cover`, two-pass `--toc` (5 built-in themes: `word` default, `modern`, `classic`, `executive`, `minimal`, plus `--toc-subtitle`, `--toc-header-footer`, `--toc-depth`, `--toc-css`, `--toc-html`), dynamic running headers/footers, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), body content, and full-bleed `--back-cover` into one PDF document.
 - **Enterprise overlays & seals**: Built-in diagonal tiled text watermarks (`--watermark`), transparent PNG official stamps (`--stamp` with `--stamp-pages last|first|all|1,3-5`), and cross-page paging seals / 骑缝章 (`--paging-seal` sliced flush along the right edge of body pages).
-- **WebAssembly & built-in HTTP service**: Compiles to `wasm32-unknown-unknown` (`crates/wkrs-wasm` + zero-CDN browser demo in [`examples/wasm-demo/`](examples/wasm-demo/README.md); see [WASM Guide](docs/WASM_GUIDE.md)) and ships a persistent Axum HTTP server (`--serve`, `POST /render`, `GET /health`) with full feature parity.
+- **WebAssembly & built-in HTTP service**: Compiles to `wasm32-unknown-unknown` (`crates/wkrs-wasm` + zero-CDN live browser playground at [**strugglerx.github.io/wkhtmltopdf-rust**](https://strugglerx.github.io/wkhtmltopdf-rust/) with auto-loaded 1.21 MiB SIL OFL 1.1 CJK font; see [WASM Guide](docs/WASM_GUIDE.md)) and ships a persistent Axum HTTP server (`--serve`, `POST /render`, `GET /health`) with full feature parity.
 
 ## Architecture (Cargo Workspace)
 

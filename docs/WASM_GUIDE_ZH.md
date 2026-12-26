@@ -4,6 +4,9 @@
 
 在纯浏览器环境中通过 WebAssembly 运行 **`wkrs-wasm`**（零后端、零 CDN 调用）的完整构建、本地启动与中文字体加载手册。
 
+> **在线体验地址（GitHub Pages）：** [**https://strugglerx.github.io/wkhtmltopdf-rust/**](https://strugglerx.github.io/wkhtmltopdf-rust/)  
+> 打开即自动预加载内置 1.21 MiB SIL OFL 1.1 中文字体（`examples/wasm-demo/fonts/noto-sans-sc-subset.ttf`），零配置直接体验纯前端中文 PDF 渲染！
+
 ---
 
 ## 1. 环境准备

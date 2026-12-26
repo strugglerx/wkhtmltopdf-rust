@@ -4,6 +4,9 @@
 
 Complete guide for building, running locally, and loading CJK fonts into **`wkrs-wasm`** — running `wkhtmltopdf-rust` entirely inside the browser via WebAssembly with zero backend and zero CDN calls.
 
+> **Live Online Playground (GitHub Pages):** [**https://strugglerx.github.io/wkhtmltopdf-rust/**](https://strugglerx.github.io/wkhtmltopdf-rust/)  
+> Automatically preloads the bundled 1.21 MiB SIL OFL 1.1 Chinese font (`examples/wasm-demo/fonts/noto-sans-sc-subset.ttf`) — zero setup required!
+
 ---
 
 ## 1. Prerequisites

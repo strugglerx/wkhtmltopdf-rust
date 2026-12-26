@@ -5,12 +5,13 @@
 [![License: MIT-NoClaude (MITNC-1.0)](https://img.shields.io/badge/License-MIT--NoClaude%20(MITNC--1.0)-red.svg)](LICENSE)
 [![CI](https://github.com/strugglerx/wkhtmltopdf-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/strugglerx/wkhtmltopdf-rust/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/strugglerx/wkhtmltopdf-rust)](https://github.com/strugglerx/wkhtmltopdf-rust/releases)
+[![WASM Playground](https://img.shields.io/badge/在线体验-WASM%20Playground-0ea5e9.svg)](https://strugglerx.github.io/wkhtmltopdf-rust/)
 
 纯 Rust 编写的 HTML/CSS 转矢量 PDF 渲染引擎，旨在作为 `wkhtmltopdf` 的轻量级现代化替代方案。
 
 无 Chromium，无 Qt WebKit，无无头浏览器进程开销。
 
-> **完整文档：** [使用指南（中文）](docs/USAGE_ZH.md) · [Usage Guide (English)](docs/USAGE.md) · [WASM 浏览器指南](docs/WASM_GUIDE_ZH.md) · [更新日志](CHANGELOG.md)
+> **在线体验与文档：** [**WASM 浏览器在线体验**](https://strugglerx.github.io/wkhtmltopdf-rust/) · [使用指南（中文）](docs/USAGE_ZH.md) · [Usage Guide (English)](docs/USAGE.md) · [WASM 浏览器指南](docs/WASM_GUIDE_ZH.md) · [更新日志](CHANGELOG.md)
 
 ## 效果预览
 
@@ -52,7 +53,7 @@
 - **基于 Krilla 的矢量 PDF 与 CJK 子集化**：使用 [`krilla`](https://crates.io/crates/krilla) 直接输出可选择、可缩放的矢量 PDF，全局共享字体缓存实现单次子集化（支持 TTF/OTF/TTC 字体集合及中文排版），并写入真实的嵌套 PDF 书签大纲（Outline）。
 - **原生多文档报告管线**：将全出血封面（`--cover`）、双遍自动目录（`--toc`，内置 5 套主题：`word` 默认、`modern`、`classic`、`executive`、`minimal`，支持 `--toc-subtitle`、`--toc-header-footer`、`--toc-depth` / `--toc-css` / `--toc-html`）、动态页眉/页脚、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、正文以及全出血封底（`--back-cover`）统一合成到单个 PDF 文档中。
 - **企业级印章与水印**：内置倾斜平铺文字水印（`--watermark`）、透明 PNG 公章（`--stamp`，支持 `--stamp-pages last|first|all|1,3-5`）以及沿正文右边缘切分对齐的跨页**骑缝章**（`--paging-seal`）。
-- **WebAssembly 与内置 HTTP 服务**：支持编译至 `wasm32-unknown-unknown`（`crates/wkrs-wasm` 与零 CDN 浏览器示例 [`examples/wasm-demo/`](examples/wasm-demo/README.md)，详见 [WASM 浏览器指南](docs/WASM_GUIDE_ZH.md)），并内置功能完全对齐的 Axum HTTP 服务（`--serve`、`POST /render`、`GET /health`）。
+- **WebAssembly 与内置 HTTP 服务**：支持编译至 `wasm32-unknown-unknown`（`crates/wkrs-wasm` 与零 CDN 在线浏览器演练场 [**strugglerx.github.io/wkhtmltopdf-rust**](https://strugglerx.github.io/wkhtmltopdf-rust/)，自动预加载 1.21 MiB SIL OFL 1.1 中文字体，详见 [WASM 浏览器指南](docs/WASM_GUIDE_ZH.md)），并内置功能完全对齐的 Axum HTTP 服务（`--serve`、`POST /render`、`GET /health`）。
 
 ## 项目结构（Cargo Workspace）
 
