@@ -45,9 +45,9 @@ jobs:
           key: pages-wasm32
 
       - name: Install wasm-pack
-        uses: jetli/wasm-pack-action@v0.4.0
+        uses: taiki-e/install-action@v2
         with:
-          version: latest
+          tool: wasm-pack@0.15.2
 
       - name: Build size-optimized WASM package
         run: wasm-pack build crates/wkrs-wasm --target web --profile wasm-release
