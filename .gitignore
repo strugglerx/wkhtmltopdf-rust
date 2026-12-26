@@ -4,6 +4,7 @@
 
 # WASM
 crates/wkrs-wasm/pkg/
+/crates/LICENSE
 wasm-pack.log
 
 # Java / Maven

@@ -479,7 +479,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### Official SDKs
 
 - **Go SDK**: [`sdks/go/`](../sdks/go/README.md) (`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, pure stdlib)
-- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.1.0`, zero runtime deps)
+- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.2.0`, zero runtime deps)
 
 #### Mode 1: Raw HTML (`Content-Type: text/html`, default)
 

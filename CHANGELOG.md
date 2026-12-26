@@ -2,17 +2,18 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-27
 
 ### Added
-- **5 Built-in Auto-TOC Themes (`--toc-theme`)**: `word` *(default — authentic Microsoft Word style with centered title, real vector dotted leaders, zero banners/pills/boxes)*, `modern`, `classic`, `executive`, and `minimal`, plus optional `--toc-subtitle` (removed hardcoded `"CONTENTS"` kicker).
-- **TOC Running Headers & Footers**: Added `--toc-header-footer`, `--toc-header-html`, and `--toc-footer-html` across CLI, Axum `POST /render`, Go SDK, and Java SDK.
-- **True CSS `border-style`**: Added `dotted` and `dashed` vector stroke patterns (`krilla::paint::StrokeDash`) in addition to `solid`.
-- **Rich GitHub Release Notes**: `.github/workflows/release.yml` now extracts release notes from `CHANGELOG.md` and appends an Artifacts & Quick Start table.
+- **5 Built-in Auto-TOC Themes (`--toc-theme`)**: `word` *(default — standard Microsoft Word / Chinese formal report style with centered bold `目录`, uniform `font-weight: 400` across Levels 1–3 & page numbers, real vector dotted leaders, zero banners/pills/boxes, zero hardcoded `"CONTENTS"`)*, `modern`, `classic`, `executive`, and `minimal`, plus optional `--toc-subtitle`.
+- **Optional TOC Running Headers & Footers**: Added `--toc-header-footer`, `--toc-header-html`, and `--toc-footer-html` with full parity across CLI, Axum `POST /render` JSON, Go SDK (`sdks/go/`), and Java SDK (`sdks/java/`).
+- **True CSS `border-style: dotted` / `dashed`**: Vector dashed & round-cap dotted stroke rendering via `krilla::paint::StrokeDash` (powering crisp dotted TOC leaders and CSS borders).
+- **Automated Release Notes**: `.github/workflows/release.yml` automatically extracts the current tag's section from `CHANGELOG.md` and appends the multi-platform Artifacts & Quick Start table.
 
 ### Improved
-- **Smaller WASM Bundle**: Dedicated `[profile.wasm-release]` (`opt-level = "z"`, `panic = "abort"`, `wasm-opt -Oz`) and trimmed unused `blitz-dom` features shrink `wkrs_wasm_bg.wasm` from `8.40 MiB` to **`5.40 MiB` raw (`2.06 MiB` gzip-9)**.
-- **Pure-Chinese Demo Showcase**: Cleaned `examples/demo.html` headings to authentic pure Chinese and refreshed `docs/assets/preview_toc.jpg` & `preview_body.jpg`.
+- **36% Smaller WASM Bundle**: Dedicated `[profile.wasm-release]` (`opt-level = "z"`, `panic = "abort"`, LTO), `wasm-opt -Oz`, and trimming unused `blitz-dom` features shrink `wkrs_wasm_bg.wasm` from `8.40 MiB` (`3.06 MiB` gzip) down to **`5.40 MiB` raw / `2.06 MiB` gzip-9**.
+- **Pure-Chinese Demo Showcase & Previews**: Refined `examples/demo.html` headings to authentic pure Chinese and refreshed `docs/assets/preview_toc.jpg` & `docs/assets/preview_body.jpg`.
+- **CI Formatting & Clean Packaging**: Formatted the full workspace with `cargo fmt --all` so CI `cargo fmt --check` passes cleanly, and bumped Java SDK (`io.github.wkrs:wkrs-java-sdk`) to `0.2.0` to match the Rust workspace crates.
 
 ## [0.1.0] - 2026-12-27
 
