@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="390" viewBox="0 0 960 390" role="img" aria-label="wkrs Pure-Rust Architecture Diagram">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="coreStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowMint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+    </marker>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .title { font-size: 18px; font-weight: 700; fill: #f8fafc; }
+      .sub { font-size: 11px; fill: #94a3b8; }
+      .pill { font-size: 10px; font-weight: 700; fill: #38bdf8; }
+      .sec-label { font-size: 10px; font-weight: 700; letter-spacing: 0.9px; fill: #94a3b8; }
+      .box-title { font-size: 12px; font-weight: 700; fill: #f8fafc; }
+      .box-sub { font-size: 10px; fill: #94a3b8; }
+      .box-code { font-size: 9.5px; font-weight: 600; fill: #7dd3fc; }
+      .box-mint { font-size: 9.5px; font-weight: 600; fill: #6ee7b7; }
+      .box-violet { font-size: 9.5px; font-weight: 600; fill: #c4b5fd; }
+      .ir-title { font-size: 11.5px; font-weight: 700; fill: #e0f2fe; }
+      .footer { font-size: 10px; fill: #64748b; }
+    </style>
+  </defs>
+
+  <!-- Card Background -->
+  <rect x="0.5" y="0.5" width="959" height="389" rx="14" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="1"/>
+  <rect x="28" y="0" width="904" height="3" rx="1.5" fill="url(#accentBar)"/>
+
+  <!-- Header -->
+  <text x="28" y="36" class="f title">wkrs Pure-Rust Architecture</text>
+  <text x="28" y="54" class="f sub">Zero Headless Browser · Backend-Agnostic DisplayList IR · Single Cargo Workspace (Native + WASM)</text>
+  <rect x="742" y="20" width="190" height="28" rx="14" fill="#0c4a6e" fill-opacity="0.55" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="837" y="38" text-anchor="middle" class="f pill">No Chromium · No Qt WebKit</text>
+
+  <!-- Column 1: INPUTS (x=28..188, w=160) -->
+  <text x="28" y="84" class="f sec-label">1. INPUTS</text>
+  <rect x="28" y="94" width="160" height="72" rx="9" fill="#1e293b" fill-opacity="0.7" stroke="#334155" stroke-width="1"/>
+  <text x="42" y="116" class="f box-title">HTML &amp; Modern CSS</text>
+  <text x="42" y="133" class="f box-sub">Flexbox · Grid · Tables</text>
+  <text x="42" y="149" class="f box-code">Cover · Body · Chrome</text>
+
+  <rect x="28" y="178" width="160" height="72" rx="9" fill="#1e293b" fill-opacity="0.7" stroke="#334155" stroke-width="1"/>
+  <text x="42" y="200" class="f box-title">Images &amp; Seals</text>
+  <text x="42" y="217" class="f box-sub">Local / Base64 PNG &amp; JPEG</text>
+  <text x="42" y="233" class="f box-code">object-fit · Stamps · 骑缝章</text>
+
+  <rect x="28" y="262" width="160" height="72" rx="9" fill="#1e293b" fill-opacity="0.7" stroke="#334155" stroke-width="1"/>
+  <text x="42" y="284" class="f box-title">Fonts (CJK Ready)</text>
+  <text x="42" y="301" class="f box-sub">System · --font-dir</text>
+  <text x="42" y="317" class="f box-code">In-Memory / SIL OFL</text>
+
+  <!-- Arrows Inputs -> wkrs-core -->
+  <line x1="188" y1="130" x2="218" y2="130" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
+  <line x1="188" y1="214" x2="218" y2="214" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
+  <line x1="188" y1="298" x2="218" y2="298" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
+
+  <!-- Column 2: wkrs-core Container (x=222..710, w=488, y=72..348) -->
+  <rect x="222" y="72" width="488" height="276" rx="12" fill="#0f172a" fill-opacity="0.85" stroke="url(#coreStroke)" stroke-width="1.4"/>
+  <text x="238" y="94" class="f sec-label" style="fill:#7dd3fc;">2. CRATES/WKRS-CORE (PLATFORM-AGNOSTIC ENGINE)</text>
+
+  <!-- Sub-stage 2A: Layout & Fonts (x=238..384, w=146) -->
+  <rect x="238" y="108" width="146" height="106" rx="8" fill="#1e293b" fill-opacity="0.85" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="250" y="128" class="f box-title">Blitz Layout</text>
+  <text x="250" y="145" class="f box-sub">blitz-html / blitz-dom</text>
+  <text x="250" y="161" class="f box-code">Stylo CSS Cascade</text>
+  <text x="250" y="176" class="f box-code">Taffy Flexbox / Grid</text>
+  <text x="250" y="191" class="f box-code">Parley Text Shaping</text>
+  <text x="250" y="206" class="f box-sub">border-collapse · IHDR</text>
+
+  <!-- Sub-stage 2B: SharedFontState + Chrome (x=238..384, y=224..332) -->
+  <rect x="238" y="224" width="146" height="108" rx="8" fill="#1e293b" fill-opacity="0.85" stroke="#6366f1" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="250" y="244" class="f box-title">Pipeline &amp; Fonts</text>
+  <text x="250" y="261" class="f box-violet">SharedFontState</text>
+  <text x="250" y="276" class="f box-sub">Two-pass Auto-TOC</text>
+  <text x="250" y="291" class="f box-sub">Batched Header/Footer</text>
+  <text x="250" y="306" class="f box-sub">Mixed Portrait/Land.</text>
+  <text x="250" y="321" class="f box-sub">Repeating &lt;thead&gt;</text>
+
+  <!-- Arrow 2A/2B -> IR -->
+  <line x1="384" y1="162" x2="408" y2="196" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+  <line x1="384" y1="274" x2="408" y2="236" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrowIndigo)"/>
+
+  <!-- Sub-stage 2C: DisplayList IR + Paginator (x=412..534, w=122) -->
+  <rect x="412" y="138" width="122" height="156" rx="10" fill="#172554" fill-opacity="0.75" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="1.2"/>
+  <text x="473" y="162" text-anchor="middle" class="f ir-title">DisplayList IR</text>
+  <line x1="428" y1="172" x2="518" y2="172" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="473" y="191" text-anchor="middle" class="f box-sub">Rects · Radii</text>
+  <text x="473" y="207" text-anchor="middle" class="f box-sub">GlyphRuns</text>
+  <text x="473" y="223" text-anchor="middle" class="f box-sub">Atomic Images</text>
+  <text x="473" y="239" text-anchor="middle" class="f box-sub">h1~h3 Anchors</text>
+  <text x="473" y="259" text-anchor="middle" class="f box-code">+ Paginator</text>
+  <text x="473" y="274" text-anchor="middle" class="f box-sub">Line / Row Safe</text>
+
+  <!-- Arrows IR -> Backends -->
+  <line x1="534" y1="186" x2="560" y2="162" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+  <line x1="534" y1="246" x2="560" y2="274" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowMint)"/>
+
+  <!-- Sub-stage 2D: Krilla Vector PDF (x=564..694, y=108..214) -->
+  <rect x="564" y="108" width="130" height="106" rx="8" fill="#1e293b" fill-opacity="0.9" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="576" y="128" class="f box-title">Krilla PDF</text>
+  <text x="576" y="145" class="f box-code">Vector %PDF-1.7</text>
+  <text x="576" y="161" class="f box-sub">CJK Subsetting</text>
+  <text x="576" y="176" class="f box-sub">Nested /Outlines</text>
+  <text x="576" y="191" class="f box-sub">Watermark · Stamp</text>
+  <text x="576" y="206" class="f box-sub">Paging Seal 骑缝章</text>
+
+  <!-- Sub-stage 2E: Hayro Raster (x=564..694, y=224..332) -->
+  <rect x="564" y="224" width="130" height="108" rx="8" fill="#1e293b" fill-opacity="0.9" stroke="#34d399" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="576" y="244" class="f box-title">Hayro Raster</text>
+  <text x="576" y="261" class="f box-mint">PNG &amp; JPEG</text>
+  <text x="576" y="276" class="f box-sub">2× Retina (--dpi)</text>
+  <text x="576" y="291" class="f box-sub">--long-image</text>
+  <text x="576" y="306" class="f box-sub">Single --page</text>
+  <text x="576" y="321" class="f box-sub">Pure Rust (0 C)</text>
+
+  <!-- Arrows wkrs-core -> Delivery Surfaces -->
+  <line x1="710" y1="130" x2="740" y2="130" stroke="#34d399" stroke-width="1.6" marker-end="url(#arrowMint)"/>
+  <line x1="710" y1="214" x2="740" y2="214" stroke="#34d399" stroke-width="1.6" marker-end="url(#arrowMint)"/>
+  <line x1="710" y1="298" x2="740" y2="298" stroke="#34d399" stroke-width="1.6" marker-end="url(#arrowMint)"/>
+
+  <!-- Column 3: SURFACES & SDKS (x=744..932, w=188) -->
+  <text x="744" y="84" class="f sec-label">3. TARGETS &amp; SDKS</text>
+  <rect x="744" y="94" width="188" height="72" rx="9" fill="#1e293b" fill-opacity="0.7" stroke="#34d399" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="758" y="116" class="f box-title">wkrs CLI &amp; Axum HTTP</text>
+  <text x="758" y="133" class="f box-sub">crates/wkrs-cli (~15 MB)</text>
+  <text x="758" y="149" class="f box-mint">POST /render · /render-image</text>
+
+  <rect x="744" y="178" width="188" height="72" rx="9" fill="#1e293b" fill-opacity="0.7" stroke="#6366f1" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="758" y="200" class="f box-title">Official Go &amp; Java SDKs</text>
+  <text x="758" y="217" class="f box-sub">sdks/go (stdlib) · sdks/java</text>
+  <text x="758" y="233" class="f box-violet">HTTP + CLI · Zero Runtime Deps</text>
+
+  <rect x="744" y="262" width="188" height="72" rx="9" fill="#1e293b" fill-opacity="0.7" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="758" y="284" class="f box-title">Browser WebAssembly</text>
+  <text x="758" y="301" class="f box-sub">crates/wkrs-wasm (8.4 MiB)</text>
+  <text x="758" y="317" class="f box-code">Web Worker · Built-in OFL CJK</text>
+
+  <!-- Footer -->
+  <text x="28" y="372" class="f footer">Workspace: crates/{wkrs-core, wkrs-cli, wkrs-wasm} · Zero coupling between Blitz DOM and Krilla/Hayro via DisplayList IR</text>
+</svg>

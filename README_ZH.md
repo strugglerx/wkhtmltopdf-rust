@@ -1,0 +1,349 @@
+[English](README.md) | [简体中文](README_ZH.md)
+
+# wkhtmltopdf-rust (`wkrs`)
+
+[![License: MIT-NoClaude (MITNC-1.0)](https://img.shields.io/badge/License-MIT--NoClaude%20(MITNC--1.0)-red.svg)](LICENSE)
+[![CI](https://github.com/strugglerx/wkhtmltopdf-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/strugglerx/wkhtmltopdf-rust/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/strugglerx/wkhtmltopdf-rust)](https://github.com/strugglerx/wkhtmltopdf-rust/releases)
+
+纯 Rust 编写的 HTML/CSS 转矢量 PDF 渲染引擎，旨在作为 `wkhtmltopdf` 的轻量级现代化替代方案。
+
+无 Chromium，无 Qt WebKit，无无头浏览器进程开销。
+
+> **完整文档：** [使用指南（中文）](docs/USAGE_ZH.md) · [Usage Guide (English)](docs/USAGE.md) · [WASM 浏览器指南](docs/WASM_GUIDE_ZH.md) · [更新日志](CHANGELOG.md)
+
+## 效果预览
+
+*以下预览图全部由 `wkrs` 自身直接渲染导出（`--format jpeg --dpi 120 --quality 88`），零无头浏览器依赖。*
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_cover.jpg" alt="全出血高管封面" width="100%" /><br/>
+      <sub><b>全出血封面（--cover）</b><br/>零边距深色版式 · 圆角 KPI 卡片 · 高清中文</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_toc.jpg" alt="双遍自动目录" width="100%" /><br/>
+      <sub><b>双遍自动目录（--toc）</b><br/>h1–h3 缩进 · 点划线 · 精确页码 + PDF 书签</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_body.jpg" alt="Flexbox 指标卡与单线表格" width="100%" /><br/>
+      <sub><b>Flexbox 卡片与单线表格</b><br/><code>border-collapse</code> 单细线 · 动态页眉页脚</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2" width="66%">
+      <img src="docs/assets/preview_landscape.jpg" alt="中途自动切换横向宽表与水印骑缝章" width="100%" /><br/>
+      <sub><b>纵横混排 · 自动横向 A4 宽表</b><br/>9 列财务矩阵 · 跨页重复 <code>&lt;thead&gt;</code> · 平铺水印 · 右缘骑缝章</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_seal.jpg" alt="电子红章与骑缝章签章页" width="100%" /><br/>
+      <sub><b>透明电子红章 &amp; 骑缝章</b><br/>RGBA 透明公章精准落位 · <code>--stamp-pages last</code></sub>
+    </td>
+  </tr>
+</table>
+
+## 核心特性
+
+- **零无头浏览器**：编译为单个原生二进制文件（`wkrs`，Release LTO + strip 约 11–12 MB），冷启动快、内存占用低。
+- **图片导出（完整替代 `wkhtmltoimage`）**：基于纯 Rust（`hayro` + `jpeg-encoder`）输出高清 PNG/JPEG，支持 `--dpi`、`--quality`、连续长图 `--long-image`、指定单页 `--page` 及 `POST /render-image`。
+- **官方 Go / Java SDK**：零第三方依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与零运行时依赖 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)），均同时支持 HTTP 与 CLI 模式。
+- **基于 Blitz 的现代 CSS 排版**：使用 [`blitz-html`](https://crates.io/crates/blitz-html) 与 [`blitz-dom`](https://crates.io/crates/blitz-dom)（底层集成 `stylo`、`taffy` 与 `parley`），支持 Flexbox、Grid、圆角边框（`border-radius`）、强制分页（`page-break-before: always` / `break-before: page`）、`break-inside: avoid`，以及跨页表格自动重复 `<thead>`。
+- **基于 Krilla 的矢量 PDF 与 CJK 子集化**：使用 [`krilla`](https://crates.io/crates/krilla) 直接输出可选择、可缩放的矢量 PDF，全局共享字体缓存实现单次子集化（支持 TTF/OTF/TTC 字体集合及中文排版），并写入真实的嵌套 PDF 书签大纲（Outline）。
+- **原生多文档报告管线**：将全出血封面（`--cover`）、双遍自动目录（`--toc`，支持 `--toc-depth` / `--toc-css` / `--toc-html`）、动态页眉/页脚、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、正文以及全出血封底（`--back-cover`）统一合成到单个 PDF 文档中。
+- **企业级印章与水印**：内置倾斜平铺文字水印（`--watermark`）、透明 PNG 公章（`--stamp`，支持 `--stamp-pages last|first|all|1,3-5`）以及沿正文右边缘切分对齐的跨页**骑缝章**（`--paging-seal`）。
+- **WebAssembly 与内置 HTTP 服务**：支持编译至 `wasm32-unknown-unknown`（`crates/wkrs-wasm` 与零 CDN 浏览器示例 [`examples/wasm-demo/`](examples/wasm-demo/README.md)，详见 [WASM 浏览器指南](docs/WASM_GUIDE_ZH.md)），并内置功能完全对齐的 Axum HTTP 服务（`--serve`、`POST /render`、`GET /health`）。
+
+## 项目结构（Cargo Workspace）
+
+![wkrs Pure-Rust Architecture](docs/assets/architecture.svg)
+
+```text
+crates/
+├── wkrs-core/             # 平台无关的 HTML/CSS -> 矢量 PDF 核心引擎库
+│   └── src/
+│       ├── lib.rs         # 核心库导出
+│       ├── types.rs       # PageSize、Orientation、Margins、RenderOptions 与 IR
+│       ├── engine/
+│       │   ├── mod.rs     # 引擎对外门面
+│       │   ├── fonts.rs   # SharedFontState、系统/--font-dir 与内存字体加载
+│       │   ├── images.rs  # PNG/JPEG 头尺寸、Base64 与 object-fit 几何计算
+│       │   ├── layout.rs  # Blitz HTML/CSS 布局 -> DisplayList IR 与 h1~h3 锚点
+│       │   ├── paginate.rs# 行/表格行/图片保护分页与重复 <thead>
+│       │   ├── chrome.rs  # 批量页眉/页脚模板渲染
+│       │   ├── overlay.rs # 水印、公章与 PNG 切片骑缝章绘制
+│       │   └── pdf.rs     # 纯 Krilla 矢量 PDF 后端与嵌套书签大纲写入
+│       └── pipeline/
+│           ├── mod.rs     # 统一 render_document() 管线
+│           ├── toc.rs     # 双遍 h1~h3 目录生成与当前章节追踪
+│           └── merge.rs   # 混排横竖向章节切分与分段装配
+├── wkrs-cli/              # 原生 `wkrs` 命令行二进制与 Axum HTTP 服务
+│   └── src/
+│       ├── lib.rs         # CLI crate 导出
+│       ├── main.rs        # tracing 初始化与 CLI/HTTP 运行模式分发
+│       ├── cli.rs         # clap 参数定义
+│       └── server.rs      # Axum HTTP 服务（GET /health、POST /render）
+└── wkrs-wasm/             # 浏览器 WebAssembly cdylib（`render_pdf`）
+    └── src/
+        └── lib.rs         # wasm-bindgen 入口（零系统字体依赖）
+```
+
+## 快速开始
+
+### 环境要求
+
+- Rust stable 工具链（`2024` edition）
+
+### 构建与运行示例报告
+
+`examples/` 目录内置了一套完整的多页中文企业报告示例：`cover.html`、`back_cover.html`、`header.html`、`footer.html` 与 `demo.html`。
+
+```bash
+# 构建 Debug 版本
+make build
+
+# 渲染完整示例 PDF（封面 + 目录 + 动态页眉页脚 + 封底 -> examples/demo.pdf）
+make demo
+
+# 构建优化后的 Release 版本（启用 LTO + strip）并查看体积
+make release
+make size
+
+# 安装 wkrs 到 Cargo bin 目录
+make install
+```
+
+执行 `make help` 可查看全部命令（`build`、`release`、`demo`、`stress`、`bench`、`wasm-check`、`serve`、`check`、`test`、`fmt`、`lint`、`size`、`install`、`clean`）。
+
+## 支持的 CSS 与媒体能力矩阵
+
+| 类别 | 已验证支持特性 |
+| --- | --- |
+| **布局** | CSS Flexbox、CSS Grid（`grid-template-columns`、`gap`）、HTML 表格（列宽、边框、斑马纹、跨页自动重复 `<thead>`） |
+| **视觉样式** | 圆角（`border-radius`，覆盖卡片、徽章、进度条与图片圆角裁剪）、背景填充、分边边框、文字与框体配色 |
+| **图片（`<img>`）** | 本地相对/绝对路径 PNG 与 JPEG（零解码读取头尺寸 + Krilla XObject 去重）、Base64 `data:image/{png,jpeg,jpg};base64,...`、CSS `object-fit`（`fill`/`contain`/`cover`/`none`/`scale-down`）、跨页原子不切断保护 |
+| **分页与组装** | 行级与表格行保护分页、`page-break-before: always` / `break-before: page`、`break-inside: avoid`、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、全出血 `--cover` / `--back-cover`、双遍 `--toc`（`--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`）、嵌套 `/Outlines` 书签 |
+| **企业级印章与水印** | 倾斜平铺文字水印（`--watermark*`）、透明 PNG 红色公章（`--stamp*`）、跨页右边缘对齐**骑缝章**（`--paging-seal*`） |
+| **页眉与页脚** | 批量排版动态 `--header-html` / `--footer-html` 与简写三栏横条（`{{page}}`、`{{total_pages}}`、`{{title}}`、`{{section}}`、`{{date}}`、`[page]`、`[topage]`、`[title]`、`[section]`） |
+| **图片导出** | 纯 Rust PNG/JPEG 光栅化（`--format`、`--dpi`、`--quality`、`--long-image`、`--page`、`POST /render-image`） |
+| **官方 SDK** | Go 1.22+（[`sdks/go/`](sdks/go/README.md)，纯标准库）· Java 11+（[`sdks/java/`](sdks/java/README.md)，零运行时依赖） |
+| **字体与多端目标** | 系统字体 + `--font-dir` 递归扫描 TTF/OTF/TTC/OTC，自动 CJK 子集化与 ToUnicode CMap 文本提取，原生 CLI/HTTP + `wasm32-unknown-unknown`（`crates/wkrs-wasm`，Release `.wasm` 约 `8.4 MB`） |
+
+## 基准测试与压测结果
+
+![wkrs Benchmark Report](docs/assets/benchmark.svg)
+
+测试环境：**Apple M1 Pro · macOS 15.8.3 (arm64) · `rustc 1.99.1`**，Release 二进制 `./target/release/wkrs`（**11.34 MiB** / `11,889,872` 字节，`lto = true`、`codegen-units = 1`、`strip = true`，启用 `SharedFontState` 与页眉/页脚批量排版）。CLI 场景通过 `/usr/bin/time -l` 连续执行 3 次取中位数。
+
+| 编号 | 场景 | 页数 | PDF 体积 | 耗时中位数 | 峰值 RSS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| **A** | `examples/demo.html`（封面 + 目录 + 3 页正文 + 封底） | 6 | 219.7 KB | **81.2 ms** *（原 188.6 ms）* | **192.9 MB** *（原 293.0 MB）* |
+| **B** | `examples/report_images.html`（本地 PNG + Base64 JPEG + CSS Grid） | 2 | 204.0 KB | **68.1 ms** *（原 126.6 ms）* | **116.6 MB** *（原 168.5 MB）* |
+| **C** | `examples/report_financial_landscape.html`（横向 A4，96 行账务表） | 5 | 103.2 KB | **68.6 ms** *（原 214.7 ms）* | **120.7 MB** *（原 320.0 MB）* |
+| **D** | `examples/report_stress.html`（32 页：封面 + 2 页目录 + 294 行 + 14 图 + 封底） | 32 | 413.5 KB | **207.5 ms** *（原 1,119.5 ms — **快 5.4×**）* | **216.2 MB** *（原 1,551.6 MB — **省 7.2×**）* |
+| **E** | 热态 HTTP `--serve`（`POST /render` JSON，6 页 `demo.html`，预热后 10 次） | 6 | 219.7 KB | **46.0 ms 均值** *（中位 45.9 ms / p95 48.2 ms / 最小 44.2 ms）* | **207.5 MB** *（服务 RSS）* |
+
+本地复现：
+
+```bash
+make stress   # 渲染 report_images.pdf、report_financial_landscape.pdf、report_stress.pdf
+make bench    # 运行 ./scripts/bench.sh（场景 A–E）
+```
+
+## CLI 使用说明
+
+```text
+wkrs [OPTIONS] [INPUT] [OUTPUT]
+```
+
+### 参数一览
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `<INPUT>` | — | 输入 HTML 文件路径（未指定 `--serve` 时必填） |
+| `<OUTPUT>` | — | 输出 PDF 文件路径（未指定 `--serve` 时必填） |
+| `--cover <HTML_FILE>` | — | 封面 HTML 文件路径（全出血、零边距、无页眉/页脚） |
+| `--back-cover <HTML_FILE>` | — | 封底 HTML 文件路径（追加至正文后，全出血、零边距、无页眉/页脚） |
+| `--toc` | `false` | 从 `h1`–`h3` 自动生成目录页 |
+| `--toc-title <STRING>` | `目录` | 自动生成目录的顶部标题 |
+| `--toc-depth <1..=3>` | `3` | 纳入目录的最大标题层级（`1`..=`3`） |
+| `--toc-css <CSS_FILE>` | — | 追加到目录样式表的自定义 CSS 文件 |
+| `--toc-html <HTML_FILE>` | — | 自定义目录 HTML 模板（`{{toc_title}}`、`{{toc_items}}`） |
+| `--header-html <HTML_FILE>` | — | 重复页眉 HTML 文件路径（渲染于上边距区域） |
+| `--footer-html <HTML_FILE>` | — | 重复页脚 HTML 文件路径（渲染于下边距区域） |
+| `--header-left <TEXT>` | — | 简写页眉左侧文本（未指定 `--header-html` 时生效） |
+| `--header-center <TEXT>` | — | 简写页眉居中文本（未指定 `--header-html` 时生效） |
+| `--header-right <TEXT>` | — | 简写页眉右侧文本（未指定 `--header-html` 时生效） |
+| `--header-line` | `false` | 在简写页眉下方绘制水平分隔线 |
+| `--header-spacing <MM>` | `4.0` | 页眉与正文之间的间距（毫米） |
+| `--footer-left <TEXT>` | — | 简写页脚左侧文本（未指定 `--footer-html` 时生效） |
+| `--footer-center <TEXT>` | — | 简写页脚居中文本（未指定 `--footer-html` 时生效） |
+| `--footer-right <TEXT>` | — | 简写页脚右侧文本（未指定 `--footer-html` 时生效） |
+| `--footer-line` | `false` | 在简写页脚上方绘制水平分隔线 |
+| `--footer-spacing <MM>` | `4.0` | 正文与页脚之间的间距（毫米） |
+| `--page-offset <N>` | `0` | 显示页码的偏移量 |
+| `--no-header-on-first-page` | `false` | 在正文第一页隐藏页眉 |
+| `--no-footer-on-first-page` | `false` | 在正文第一页隐藏页脚 |
+| `--watermark <TEXT>` | — | 正文页倾斜平铺文字水印 |
+| `--stamp <PNG_FILE>` | — | 透明 PNG 公章（配合 `--stamp-pages`、`--stamp-width`、`--stamp-right`、`--stamp-bottom`、`--stamp-opacity`、`--stamp-angle`） |
+| `--paging-seal <PNG_FILE>` | — | 跨页**骑缝章** PNG，自动切片贴齐正文右边缘（配合 `--paging-seal-width`、`--paging-seal-y`、`--paging-seal-opacity`） |
+| `--format <FMT>` | 自动识别 | 输出格式：`pdf`、`png`、`jpeg`（默认按输出文件后缀自动推断） |
+| `--dpi <DPI>` | `144.0` | PNG/JPEG 导出分辨率（144 = 2× Retina） |
+| `--quality <1..=100>` | `88` | JPEG 压缩质量 |
+| `--long-image` | `false` | 将整份 HTML 导出为无分页连续长图 |
+| `--page <N>` | — | 仅导出指定的单个页码（从 1 开始） |
+| `--page-size <SIZE>` | `a4` | 页面尺寸：`a4`、`letter`、`legal`、`a3`、`a5` |
+| `--orientation <ORI>` | `portrait` | 页面方向：`portrait`（纵向）或 `landscape`（横向） |
+| `--margin-top <MM>` | `15.0` | 上边距（毫米） |
+| `--margin-right <MM>` | `15.0` | 右边距（毫米） |
+| `--margin-bottom <MM>` | `15.0` | 下边距（毫米） |
+| `--margin-left <MM>` | `15.0` | 左边距（毫米） |
+| `--font-dir <DIR>` | — | 额外字体目录（扫描 TTF/OTF/TTC，优先级高于系统字体） |
+| `--serve` | `false` | 以常驻 HTTP 服务模式启动 |
+| `--host <HOST>` | `127.0.0.1` | `--serve` 模式监听地址 |
+| `--port <PORT>` | `8080` | `--serve` 模式监听端口 |
+
+### 页眉与页脚模板变量
+
+HTML 模板（`--header-html` / `--footer-html`）与简写参数（`--header-*` / `--footer-*`）均支持逐页动态替换：
+
+- `{{page}}` / `[page]` — 当前正文页码（应用 `--page-offset` 偏移）
+- `{{total_pages}}` / `[topage]` — 正文总页数（应用 `--page-offset` 偏移）
+- `{{title}}` / `[title]` — 文档 `<title>` 标题
+- `{{section}}` / `[section]` — 当前页或之前最近的 `h1`/`h2` 章节名
+- `{{date}}` — 当前日期
+
+### 示例命令
+
+```bash
+# 完整示例报告（封面 + 自动目录 + 动态页眉页脚 + 封底 + 书签大纲）
+wkrs \
+  --cover examples/cover.html \
+  --back-cover examples/back_cover.html \
+  --toc \
+  --header-html examples/header.html \
+  --footer-html examples/footer.html \
+  --margin-top 22 --margin-bottom 20 \
+  examples/demo.html examples/demo.pdf
+
+# 横向排版 + 简写页眉页脚与分隔线
+wkrs input.html output.pdf \
+  --page-size a4 --orientation landscape \
+  --header-left "{{title}}" --header-right "{{section}}" --header-line \
+  --footer-left "内部评审版" --footer-right "第 {{page}} 页 / 共 {{total_pages}} 页" --footer-line \
+  --margin-top 20 --margin-bottom 18 \
+  --no-header-on-first-page \
+  --font-dir ./fonts
+
+# 启动 HTTP 渲染服务
+wkrs --serve --host 0.0.0.0 --port 8080
+```
+
+## HTTP API（`--serve`）
+
+### 健康检查
+
+```bash
+curl http://127.0.0.1:8080/health
+# -> 200 OK ("ok")
+```
+
+### 渲染 PDF（`POST /render`）
+
+`POST /render` 支持原始 HTML 和 JSON 两种请求体，成功时返回二进制 PDF（`Content-Type: application/pdf`）。
+
+**1. 原始 HTML（`Content-Type: text/html`，默认）**
+
+```bash
+curl -X POST http://127.0.0.1:8080/render \
+  -H "Content-Type: text/html; charset=utf-8" \
+  --data-binary @examples/demo.html \
+  -o out.pdf
+```
+
+**2. JSON（`Content-Type: application/json`）**
+
+```bash
+curl -X POST http://127.0.0.1:8080/render \
+  -H "Content-Type: application/json" \
+  -d '{
+    "html": "<html><head><title>季度报告</title></head><body><h1>概述</h1><p>基于 Rust 的矢量 PDF 渲染。</p></body></html>",
+    "cover_html": "<html><body><h1>封面</h1></body></html>",
+    "back_cover_html": "<html><body><p>封底</p></body></html>",
+    "toc": true,
+    "toc_title": "目录",
+    "toc_depth": 3,
+    "header_left": "{{title}}",
+    "header_right": "{{section}}",
+    "header_line": true,
+    "footer_right": "第 {{page}} 页 / 共 {{total_pages}} 页",
+    "footer_line": true,
+    "page_size": "A4",
+    "orientation": "portrait",
+    "margin_top": 22,
+    "margin_right": 15,
+    "margin_bottom": 20,
+    "margin_left": 15
+  }' \
+  -o out.pdf
+```
+
+其他可选 JSON 字段：`toc_css`、`toc_html`、`header_html`、`footer_html`、`header_center`、`header_spacing`、`footer_left`、`footer_center`、`footer_spacing`、`page_offset`、`no_header_on_first_page`、`no_footer_on_first_page`、`watermark`、`watermark_{opacity,angle,size}`、`stamp_{base64,pages,width,right,bottom,opacity,angle}`、`paging_seal_{base64,width,y,opacity}`。边距与间距单位均为毫米。完整参数说明与迁移速查表见 [docs/USAGE_ZH.md](docs/USAGE_ZH.md)。
+
+### 导出图片（`POST /render-image`）
+
+```bash
+curl -X POST http://127.0.0.1:8080/render-image \
+  -H "Content-Type: application/json" \
+  -d '{
+    "html": "<html><body><h1>你好 PNG</h1></body></html>",
+    "format": "png",
+    "dpi": 144,
+    "long_image": true
+  }' \
+  -o out.png
+```
+
+## 官方 SDK
+
+- **Go SDK（`sdks/go/`）** — 纯标准库（`go 1.22`，`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`），支持 `HTTPClient`（`RenderPDF`、`RenderImage`、`Health`）与 `CLIClient`，详见 [sdks/go/README.md](sdks/go/README.md)。
+- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.1.0`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
+
+```go
+// Go（HTTP 模式）
+c := wkrs.NewHTTPClient("http://127.0.0.1:8080")
+png, err := c.RenderImage(ctx, wkrs.ImageOptions{HTML: html, Format: wkrs.ImageFormatPNG, LongImage: true})
+```
+
+```java
+// Java（HTTP 模式）
+WkrsClient client = new WkrsHttpClient("http://127.0.0.1:8080");
+byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
+```
+
+## 路线图
+
+- [x] 基于 Blitz（`blitz-html` / `blitz-dom`）的 HTML/CSS 解析与布局
+- [x] 基于 Krilla 的矢量 PDF 生成与单次共享字体/CJK 子集化
+- [x] 单二进制 CLI（`wkrs`），支持纸张尺寸、横竖屏方向、页边距与自定义 `--font-dir`
+- [x] 内置 Axum HTTP 服务（`GET /health`、`POST /render`），完整对齐多文档管线参数
+- [x] 全出血封面（`--cover`）、封底（`--back-cover`）与双遍可定制目录（`--toc`、`--toc-depth`、`--toc-css`、`--toc-html`）
+- [x] 动态页眉/页脚（`--header-html`、`--footer-html`、简写栏与模板变量）
+- [x] 基于标题层级自动生成嵌套 PDF 书签大纲（Outline）
+- [x] 圆角边框（`border-radius`）、强制分页、`break-inside: avoid` 与跨页表格重复 `<thead>`
+- [x] 本地与 Base64 PNG/JPEG `<img>` 嵌入（零解码尺寸预加载与原子分页）
+- [x] 3 份真实场景压测报告（`make stress`）与可复现 CLI/HTTP 基准测试（`make bench`）
+- [x] 在正文与页眉/页脚之间共享 `parley::FontContext`（`SharedFontState`）并批量排版（32 页压测提速 5.4×、省内存 7.2×）
+- [x] CSS `object-fit`（`fill`、`contain`、`cover`、`none`、`scale-down`）与圆角裁剪
+- [x] 企业级印章与水印（`--watermark`、`--stamp`、`--paging-seal` 骑缝章）及混排横竖向章节
+- [x] Cargo Workspace（`wkrs-core`、`wkrs-cli`、`wkrs-wasm`）与 `wasm32-unknown-unknown` 浏览器示例 [`examples/wasm-demo/`](examples/wasm-demo/README.md)
+- [x] 纯 Rust PNG/JPEG 图片导出（`--format`、`--dpi`、`--quality`、`--long-image`、`--page`、`POST /render-image`）
+- [x] 零依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)）
+- [ ] CSS `@page` 规则及样式表内页面尺寸覆盖
+- [ ] 可控的远程资源/图片加载策略
+
+## 许可证（License）
+
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`）。
+
+这是一份**源码可用（source-available）**许可证：向除 Anthropic, PBC 及其关联方与相关系统（包括 Claude、Claude Code、ClaudeBot、Claude-Web 及相关爬虫、训练与评测管线）之外的所有人授予标准 MIT 许可权限。完整条款与 EU DSM 第 4(3) 条文本与数据挖掘（TDM）保留声明见 [LICENSE](LICENSE)。

@@ -1,0 +1,1090 @@
+use std::collections::HashMap;
+use std::ops::Range;
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::Result;
+use blitz_dom::net::Resource;
+use blitz_dom::util::ImageType;
+use blitz_dom::{BaseDocument, DocumentConfig, NodeData};
+use blitz_html::HtmlDocument;
+use blitz_traits::shell::{ColorScheme, Viewport};
+use parley::layout::PositionedLayoutItem;
+use tracing::debug;
+
+use crate::engine::fonts::SharedFontState;
+use crate::engine::images::{load_image_src, ImageFit, LoadedImage};
+use crate::engine::{
+    DisplayItem, DisplayList, FontHandle, HeadingAnchor, RenderOptions, RepeatingHeader, Rgba,
+    ShapedGlyph,
+};
+
+/// Standard CSS px (96 DPI) to PDF pt (72 DPI) conversion factor.
+const PT_PER_PX: f32 = 72.0 / 96.0;
+
+struct TableCapture {
+    table_top: f32,
+    table_bottom: f32,
+    header_top: f32,
+    header_bottom: f32,
+    border_collapse: bool,
+    /// Drawn horizontal border segments `(y, x0, x1)` for `border-collapse: collapse` dedup.
+    drawn_h_edges: Vec<(f32, f32, f32)>,
+    /// Drawn vertical border segments `(x, y0, y1)` for `border-collapse: collapse` dedup.
+    drawn_v_edges: Vec<(f32, f32, f32)>,
+    items: Vec<DisplayItem>,
+}
+
+impl TableCapture {
+    fn collapse_border_widths(&mut self, x: f32, y: f32, w: f32, h: f32, mut widths: [f32; 4]) -> [f32; 4] {
+        if !self.border_collapse {
+            return widths;
+        }
+        // Top edge: (y, x..x+w)
+        if widths[0] > 0.01 {
+            if is_edge_covered(&self.drawn_h_edges, y, x, x + w) {
+                widths[0] = 0.0;
+            } else {
+                self.drawn_h_edges.push((y, x, x + w));
+            }
+        }
+        // Right edge: (x+w, y..y+h)
+        if widths[1] > 0.01 {
+            if is_edge_covered(&self.drawn_v_edges, x + w, y, y + h) {
+                widths[1] = 0.0;
+            } else {
+                self.drawn_v_edges.push((x + w, y, y + h));
+            }
+        }
+        // Bottom edge: (y+h, x..x+w)
+        if widths[2] > 0.01 {
+            if is_edge_covered(&self.drawn_h_edges, y + h, x, x + w) {
+                widths[2] = 0.0;
+            } else {
+                self.drawn_h_edges.push((y + h, x, x + w));
+            }
+        }
+        // Left edge: (x, y..y+h)
+        if widths[3] > 0.01 {
+            if is_edge_covered(&self.drawn_v_edges, x, y, y + h) {
+                widths[3] = 0.0;
+            } else {
+                self.drawn_v_edges.push((x, y, y + h));
+            }
+        }
+        widths
+    }
+}
+
+/// Returns `true` if the segment `[start, end]` at coordinate `axis` is completely covered
+/// (within `1.0 pt` tolerance) by previously drawn edges along the same axis line.
+fn is_edge_covered(edges: &[(f32, f32, f32)], axis: f32, start: f32, end: f32) -> bool {
+    const AXIS_TOL: f32 = 1.25;
+    const SPAN_TOL: f32 = 1.0;
+    if end - start <= SPAN_TOL {
+        return false;
+    }
+    let mut intervals: Vec<(f32, f32)> = edges
+        .iter()
+        .filter(|(a, s, e)| (*a - axis).abs() <= AXIS_TOL && *e > start - SPAN_TOL && *s < end + SPAN_TOL)
+        .map(|(_, s, e)| (*s, *e))
+        .collect();
+    if intervals.is_empty() {
+        return false;
+    }
+    intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut covered_until = start;
+    for (s, e) in intervals {
+        if s > covered_until + SPAN_TOL {
+            return false;
+        }
+        if e > covered_until {
+            covered_until = e;
+        }
+        if covered_until >= end - SPAN_TOL {
+            return true;
+        }
+    }
+    covered_until >= end - SPAN_TOL
+}
+
+struct PageBreakRules {
+    break_before_selectors: Vec<String>,
+    break_inside_avoid_selectors: Vec<String>,
+}
+
+impl PageBreakRules {
+    fn from_html(html: &str) -> Self {
+        let mut break_before_selectors = Vec::new();
+        let mut break_inside_avoid_selectors = Vec::new();
+
+        let lower = html.to_ascii_lowercase();
+        let mut search_from = 0;
+        while let Some(open_rel) = lower[search_from..].find("<style") {
+            let open_idx = search_from + open_rel;
+            let Some(gt_rel) = lower[open_idx..].find('>') else {
+                break;
+            };
+            let css_start = open_idx + gt_rel + 1;
+            let Some(close_rel) = lower[css_start..].find("</style>") else {
+                break;
+            };
+            let css = &html[css_start..css_start + close_rel];
+            for block in css.split('}') {
+                let Some((sel_part, decl_part)) = block.split_once('{') else {
+                    continue;
+                };
+                let decl_lower = decl_part.to_ascii_lowercase();
+                let has_break_before = decl_lower.contains("page-break-before")
+                    && (decl_lower.contains("always") || decl_lower.contains("page"))
+                    || (decl_lower.contains("break-before") && decl_lower.contains("page"));
+                let has_break_inside = (decl_lower.contains("break-inside")
+                    || decl_lower.contains("page-break-inside"))
+                    && decl_lower.contains("avoid");
+
+                if !has_break_before && !has_break_inside {
+                    continue;
+                }
+                for sel in sel_part.split(',') {
+                    let s = sel.trim();
+                    if s.is_empty() {
+                        continue;
+                    }
+                    if has_break_before {
+                        break_before_selectors.push(s.to_string());
+                    }
+                    if has_break_inside {
+                        break_inside_avoid_selectors.push(s.to_string());
+                    }
+                }
+            }
+            search_from = css_start + close_rel + "</style>".len();
+        }
+
+        Self {
+            break_before_selectors,
+            break_inside_avoid_selectors,
+        }
+    }
+
+    fn matches_element(selector: &str, tag: &str, classes: &[&str], id: Option<&str>) -> bool {
+        let sel = selector.trim();
+        if let Some(id_name) = sel.strip_prefix('#') {
+            return id == Some(id_name);
+        }
+        if let Some(cls_name) = sel.strip_prefix('.') {
+            return classes.contains(&cls_name);
+        }
+        if let Some((sel_tag, cls_name)) = sel.split_once('.') {
+            return sel_tag.eq_ignore_ascii_case(tag) && classes.contains(&cls_name);
+        }
+        sel.eq_ignore_ascii_case(tag)
+    }
+
+    fn has_break_before(&self, tag: &str, classes: &[&str], id: Option<&str>, inline_style: Option<&str>) -> bool {
+        if let Some(style) = inline_style {
+            let s = style.to_ascii_lowercase();
+            if (s.contains("page-break-before") && (s.contains("always") || s.contains("page")))
+                || (s.contains("break-before") && s.contains("page"))
+            {
+                return true;
+            }
+        }
+        self.break_before_selectors
+            .iter()
+            .any(|sel| Self::matches_element(sel, tag, classes, id))
+    }
+
+    fn has_break_inside_avoid(&self, tag: &str, classes: &[&str], id: Option<&str>, inline_style: Option<&str>) -> bool {
+        if let Some(style) = inline_style {
+            let s = style.to_ascii_lowercase();
+            if (s.contains("break-inside") || s.contains("page-break-inside")) && s.contains("avoid") {
+                return true;
+            }
+        }
+        self.break_inside_avoid_selectors
+            .iter()
+            .any(|sel| Self::matches_element(sel, tag, classes, id))
+    }
+}
+
+struct WalkContext<'a> {
+    fonts: &'a mut SharedFontState,
+    node_images: HashMap<usize, LoadedImage>,
+    items: Vec<DisplayItem>,
+    title: Option<String>,
+    headings: Vec<HeadingAnchor>,
+    keep_together: Vec<(f32, f32)>,
+    page_breaks: Vec<f32>,
+    repeating_headers: Vec<RepeatingHeader>,
+    break_rules: PageBreakRules,
+    active_table: Option<TableCapture>,
+    in_table_header_cell: bool,
+    max_y_pt: f32,
+}
+
+impl<'a> WalkContext<'a> {
+    fn new(
+        fonts: &'a mut SharedFontState,
+        break_rules: PageBreakRules,
+        node_images: HashMap<usize, LoadedImage>,
+    ) -> Self {
+        Self {
+            fonts,
+            node_images,
+            items: Vec::new(),
+            title: None,
+            headings: Vec::new(),
+            keep_together: Vec::new(),
+            page_breaks: Vec::new(),
+            repeating_headers: Vec::new(),
+            break_rules,
+            active_table: None,
+            in_table_header_cell: false,
+            max_y_pt: 0.0,
+        }
+    }
+
+    fn push_item(&mut self, item: DisplayItem) {
+        if self.in_table_header_cell
+            && let Some(capture) = self.active_table.as_mut()
+        {
+            capture.items.push(item.clone());
+        }
+        self.items.push(item);
+    }
+}
+
+/// Parses HTML/CSS using Blitz (`blitz-html` + `blitz-dom` + Taffy + Parley),
+/// resolves layout at the target page content width, and emits a backend-agnostic [`DisplayList`].
+pub fn layout_html(html: &str, options: &RenderOptions) -> Result<DisplayList> {
+    let mut fonts = SharedFontState::new(options.font_dir.as_deref());
+    layout_html_with_fonts(html, options, &mut fonts)
+}
+
+/// Layouts HTML/CSS reusing a shared [`SharedFontState`] across document segments and chrome bands.
+pub fn layout_html_with_fonts(
+    html: &str,
+    options: &RenderOptions,
+    fonts: &mut SharedFontState,
+) -> Result<DisplayList> {
+    layout_html_with_size_and_fonts(
+        html,
+        options.content_width_pt(),
+        options.content_height_pt(),
+        options,
+        fonts,
+    )
+}
+
+/// Layouts HTML/CSS into a specific `(width_pt, height_pt)` viewport box reusing [`SharedFontState`].
+pub fn layout_html_with_size_and_fonts(
+    html: &str,
+    width_pt: f32,
+    height_pt: f32,
+    options: &RenderOptions,
+    fonts: &mut SharedFontState,
+) -> Result<DisplayList> {
+    let viewport_w_px = (width_pt / PT_PER_PX).ceil().max(32.0) as u32;
+    let viewport_h_px = (height_pt / PT_PER_PX).ceil().max(16.0) as u32;
+
+    let base_url = resolve_base_url(options.base_dir.as_deref());
+
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(
+            viewport_w_px,
+            viewport_h_px,
+            1.0,
+            ColorScheme::Light,
+        )),
+        base_url: Some(base_url),
+        font_ctx: Some(fonts.clone_font_context()),
+        ..Default::default()
+    };
+
+    let mut doc = HtmlDocument::from_html(html, config);
+    let node_images = preload_document_images(&mut doc, options.base_dir.as_deref());
+    doc.resolve(0.0);
+
+    let mut ctx = WalkContext::new(fonts, PageBreakRules::from_html(html), node_images);
+    let root_id = doc.root_element().id;
+    ctx.title = extract_document_title(&doc, root_id);
+
+    collect_node(&doc, root_id, 0.0, 0.0, 1.0, &mut ctx);
+
+    let total_height_pt = ctx.max_y_pt.max(1.0);
+    debug!(
+        items = ctx.items.len(),
+        headings = ctx.headings.len(),
+        repeating_headers = ctx.repeating_headers.len(),
+        page_breaks = ctx.page_breaks.len(),
+        total_height_pt,
+        "Blitz HTML/CSS layout completed"
+    );
+
+    Ok(DisplayList {
+        items: ctx.items,
+        total_height_pt,
+        title: ctx.title,
+        headings: ctx.headings,
+        keep_together: ctx.keep_together,
+        page_breaks: ctx.page_breaks,
+        repeating_headers: ctx.repeating_headers,
+    })
+}
+
+/// Layouts multiple header or footer chrome slots inside a single `HtmlDocument`
+/// (avoiding per-page `Stylist`/`BaseDocument` overhead on large multi-page reports).
+/// Each slot element must carry `data-wkrs-slot="<index>"`; its returned `DisplayItem`s
+/// are normalized to local origin `(0.0, 0.0)` along with the slot's height in PDF points.
+pub fn layout_chrome_slots(
+    combined_html: &str,
+    width_pt: f32,
+    slot_height_pt: f32,
+    options: &RenderOptions,
+    fonts: &mut SharedFontState,
+) -> Result<HashMap<usize, (Vec<DisplayItem>, f32)>> {
+    let viewport_w_px = (width_pt / PT_PER_PX).ceil().max(32.0) as u32;
+    let viewport_h_px = (slot_height_pt / PT_PER_PX).ceil().max(16.0) as u32;
+
+    let base_url = resolve_base_url(options.base_dir.as_deref());
+
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(
+            viewport_w_px,
+            viewport_h_px,
+            1.0,
+            ColorScheme::Light,
+        )),
+        base_url: Some(base_url),
+        font_ctx: Some(fonts.clone_font_context()),
+        ..Default::default()
+    };
+
+    let mut doc = HtmlDocument::from_html(combined_html, config);
+    let node_images = preload_document_images(&mut doc, options.base_dir.as_deref());
+    doc.resolve(0.0);
+
+    let mut slot_nodes: Vec<(usize, usize)> = Vec::new();
+    let root_id = doc.root_element().id;
+    find_chrome_slot_nodes(&doc, root_id, &mut slot_nodes);
+
+    let mut results = HashMap::with_capacity(slot_nodes.len());
+    for (slot_idx, node_id) in slot_nodes {
+        let Some(node) = doc.get_node(node_id) else {
+            continue;
+        };
+        let slot_layout = node.final_layout;
+        let slot_h_pt = (slot_layout.size.height * PT_PER_PX).max(1.0);
+        // Offset parent coordinates by `-slot_layout.location` so the slot renders at (0, 0).
+        let mut ctx = WalkContext::new(
+            fonts,
+            PageBreakRules::from_html(""),
+            node_images.clone(),
+        );
+        collect_node(
+            &doc,
+            node_id,
+            -slot_layout.location.x,
+            -slot_layout.location.y,
+            1.0,
+            &mut ctx,
+        );
+        results.insert(slot_idx, (ctx.items, slot_h_pt.max(ctx.max_y_pt)));
+    }
+
+    Ok(results)
+}
+
+fn find_chrome_slot_nodes(doc: &BaseDocument, node_id: usize, out: &mut Vec<(usize, usize)>) {
+    let Some(node) = doc.get_node(node_id) else {
+        return;
+    };
+    if let NodeData::Element(el) = &node.data
+        && let Some(attr) = el
+            .attrs()
+            .iter()
+            .find(|a| a.name.local.as_ref() == "data-wkrs-slot")
+        && let Ok(slot_idx) = attr.value.parse::<usize>()
+    {
+        out.push((slot_idx, node_id));
+        return;
+    }
+    for &child_id in &node.children {
+        find_chrome_slot_nodes(doc, child_id, out);
+    }
+}
+
+fn collect_node(
+    doc: &BaseDocument,
+    node_id: usize,
+    parent_x_px: f32,
+    parent_y_px: f32,
+    inherited_opacity: f32,
+    ctx: &mut WalkContext,
+) {
+    let Some(node) = doc.get_node(node_id) else {
+        return;
+    };
+
+    let layout = node.final_layout;
+    let abs_x_px = parent_x_px + layout.location.x;
+    let abs_y_px = parent_y_px + layout.location.y;
+    let w_px = layout.size.width;
+    let h_px = layout.size.height;
+
+    let x_pt = abs_x_px * PT_PER_PX;
+    let y_pt = abs_y_px * PT_PER_PX;
+    let w_pt = w_px * PT_PER_PX;
+    let h_pt = h_px * PT_PER_PX;
+
+    let mut opacity = inherited_opacity;
+    let mut bg_color: Option<Rgba> = None;
+    let mut border_colors = [Rgba::BLACK; 4];
+    let mut radii = [0.0_f32; 4];
+    let mut fallback_text_color = Rgba::BLACK;
+    let mut object_fit = ImageFit::Fill;
+    let mut is_border_collapse = false;
+    let mut force_break_before = false;
+    let mut avoid_break_inside = false;
+
+    if let Some(styles) = node.primary_styles() {
+        let box_style = styles.get_box();
+        if box_style.display.is_none() {
+            return;
+        }
+        opacity *= styles.get_effects().opacity;
+        if opacity <= 0.001 {
+            return;
+        }
+
+        object_fit = parse_object_fit(&format!("{:?}", styles.get_position().object_fit));
+        is_border_collapse =
+            format!("{:?}", styles.get_inherited_table().border_collapse).eq_ignore_ascii_case("Collapse");
+
+        let bg = styles.resolve_color(&styles.get_background().background_color);
+        let bg_rgba = abs_color_to_rgba(bg.raw_components(), opacity);
+        if bg_rgba.is_visible() {
+            bg_color = Some(bg_rgba);
+        }
+
+        let border_style = styles.get_border();
+        border_colors = [
+            abs_color_to_rgba(
+                styles
+                    .resolve_color(&border_style.border_top_color)
+                    .raw_components(),
+                opacity,
+            ),
+            abs_color_to_rgba(
+                styles
+                    .resolve_color(&border_style.border_right_color)
+                    .raw_components(),
+                opacity,
+            ),
+            abs_color_to_rgba(
+                styles
+                    .resolve_color(&border_style.border_bottom_color)
+                    .raw_components(),
+                opacity,
+            ),
+            abs_color_to_rgba(
+                styles
+                    .resolve_color(&border_style.border_left_color)
+                    .raw_components(),
+                opacity,
+            ),
+        ];
+
+        radii = [
+            resolve_radius_pt(&border_style.border_top_left_radius.0.width.0, w_px),
+            resolve_radius_pt(&border_style.border_top_right_radius.0.width.0, w_px),
+            resolve_radius_pt(&border_style.border_bottom_right_radius.0.width.0, w_px),
+            resolve_radius_pt(&border_style.border_bottom_left_radius.0.width.0, w_px),
+        ];
+
+        fallback_text_color = abs_color_to_rgba(styles.clone_color().raw_components(), opacity);
+    }
+
+    if let NodeData::Element(el) = &node.data {
+        let tag = el.name.local.as_ref();
+        let class_attr = el.attrs().iter().find(|a| a.name.local.as_ref() == "class").map(|a| a.value.as_str());
+        let classes: Vec<&str> = class_attr
+            .map(|c| c.split_whitespace().collect())
+            .unwrap_or_default();
+        let id_attr = el.attrs().iter().find(|a| a.name.local.as_ref() == "id").map(|a| a.value.as_str());
+        let style_attr = el.attrs().iter().find(|a| a.name.local.as_ref() == "style").map(|a| a.value.as_str());
+        if ctx.break_rules.has_break_before(tag, &classes, id_attr, style_attr) {
+            force_break_before = true;
+        }
+        if ctx.break_rules.has_break_inside_avoid(tag, &classes, id_attr, style_attr) {
+            avoid_break_inside = true;
+        }
+    }
+
+    if force_break_before && y_pt > 1.0 {
+        ctx.page_breaks.push(y_pt);
+    }
+    if avoid_break_inside && h_pt > 0.0 {
+        ctx.keep_together.push((y_pt, y_pt + h_pt));
+    }
+
+    let tag_name = match &node.data {
+        NodeData::Element(el) => Some(el.name.local.as_ref()),
+        _ => None,
+    };
+
+    // Start capturing a table's header cells (`<th>`) so we can repeat them on continuation pages.
+    let started_table = if tag_name == Some("table") && h_pt > 0.0 && ctx.active_table.is_none() {
+        ctx.active_table = Some(TableCapture {
+            table_top: y_pt,
+            table_bottom: y_pt + h_pt,
+            header_top: f32::INFINITY,
+            header_bottom: 0.0,
+            border_collapse: is_border_collapse,
+            drawn_h_edges: Vec::new(),
+            drawn_v_edges: Vec::new(),
+            items: Vec::new(),
+        });
+        true
+    } else {
+        false
+    };
+
+    let prev_in_th = ctx.in_table_header_cell;
+    if tag_name == Some("th") && h_pt > 0.0 && ctx.active_table.is_some() {
+        ctx.in_table_header_cell = true;
+        if let Some(capture) = ctx.active_table.as_mut() {
+            capture.header_top = capture.header_top.min(y_pt);
+            capture.header_bottom = capture.header_bottom.max(y_pt + h_pt);
+        }
+    }
+
+    if w_pt > 0.0 && h_pt > 0.0 {
+        ctx.max_y_pt = ctx.max_y_pt.max(y_pt + h_pt);
+
+        if let Some(color) = bg_color {
+            ctx.push_item(DisplayItem::FillRect {
+                x: x_pt,
+                y: y_pt,
+                w: w_pt,
+                h: h_pt,
+                radii,
+                color,
+            });
+        }
+
+        if let Some(img) = ctx.node_images.get(&node_id).cloned() {
+            let content_x_pt = (abs_x_px + layout.border.left + layout.padding.left) * PT_PER_PX;
+            let content_y_pt = (abs_y_px + layout.border.top + layout.padding.top) * PT_PER_PX;
+            let content_w_pt =
+                (w_px - layout.border.left - layout.border.right - layout.padding.left - layout.padding.right)
+                    .max(0.0)
+                    * PT_PER_PX;
+            let content_h_pt =
+                (h_px - layout.border.top - layout.border.bottom - layout.padding.top - layout.padding.bottom)
+                    .max(0.0)
+                    * PT_PER_PX;
+            if content_w_pt > 0.5 && content_h_pt > 0.5 {
+                ctx.keep_together.push((y_pt, y_pt + h_pt));
+                ctx.push_item(DisplayItem::Image {
+                    x: content_x_pt,
+                    y: content_y_pt,
+                    w: content_w_pt,
+                    h: content_h_pt,
+                    radii,
+                    data: img.data,
+                    format: img.format,
+                    intrinsic_size: (img.intrinsic_width, img.intrinsic_height),
+                    object_fit,
+                });
+            }
+        }
+
+        let border = layout.border;
+        let mut widths = [
+            border.top * PT_PER_PX,
+            border.right * PT_PER_PX,
+            border.bottom * PT_PER_PX,
+            border.left * PT_PER_PX,
+        ];
+        if matches!(tag_name, Some("table" | "td" | "th"))
+            && let Some(capture) = ctx.active_table.as_mut()
+        {
+            widths = capture.collapse_border_widths(x_pt, y_pt, w_pt, h_pt, widths);
+        }
+        if widths.iter().any(|&bw| bw > 0.01) {
+            ctx.push_item(DisplayItem::Border {
+                x: x_pt,
+                y: y_pt,
+                w: w_pt,
+                h: h_pt,
+                widths,
+                radii,
+                colors: border_colors,
+            });
+        }
+    }
+
+    if let NodeData::Element(el) = &node.data {
+        let tag = el.name.local.as_ref();
+        if matches!(tag, "tr" | "thead" | "td" | "th" | "h1" | "h2" | "h3") && h_pt > 0.0 {
+            ctx.keep_together.push((y_pt, y_pt + h_pt));
+        }
+        if let Some(level) = heading_level(tag) {
+            let text = collect_plain_text(doc, node_id);
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                ctx.headings.push(HeadingAnchor {
+                    level,
+                    title: trimmed.to_string(),
+                    y_pt,
+                });
+            }
+        }
+
+        if let Some(text_layout) = el.inline_layout_data.as_deref() {
+            let content_x_px = abs_x_px + layout.border.left + layout.padding.left;
+            let content_y_px = abs_y_px + layout.border.top + layout.padding.top;
+            collect_inline_text(
+                doc,
+                text_layout,
+                content_x_px,
+                content_y_px,
+                opacity,
+                fallback_text_color,
+                ctx,
+            );
+        }
+    }
+
+    let children: Vec<usize> = {
+        let lc = node.layout_children.borrow();
+        match lc.as_ref() {
+            Some(ids) => ids.clone(),
+            None => node.children.clone(),
+        }
+    };
+
+    for child_id in children {
+        collect_node(doc, child_id, abs_x_px, abs_y_px, opacity, ctx);
+    }
+
+    ctx.in_table_header_cell = prev_in_th;
+
+    if started_table
+        && let Some(capture) = ctx.active_table.take()
+        && capture.header_top.is_finite()
+        && capture.header_bottom > capture.header_top + 1.0
+        && !capture.items.is_empty()
+    {
+        ctx.repeating_headers.push(RepeatingHeader {
+            table_top: capture.table_top,
+            table_bottom: capture.table_bottom,
+            header_top: capture.header_top,
+            header_bottom: capture.header_bottom,
+            items: capture.items,
+        });
+    }
+}
+
+fn collect_inline_text(
+    doc: &BaseDocument,
+    text_layout: &blitz_dom::node::TextLayout,
+    content_x_px: f32,
+    content_y_px: f32,
+    opacity: f32,
+    fallback_color: Rgba,
+    ctx: &mut WalkContext,
+) {
+    let text_arc: Arc<str> = Arc::from(text_layout.text.as_str());
+
+    for line in text_layout.layout.lines() {
+        let metrics = line.metrics();
+        let line_top_pt = (content_y_px + metrics.min_coord) * PT_PER_PX;
+        let line_bottom_pt = (content_y_px + metrics.max_coord) * PT_PER_PX;
+        ctx.max_y_pt = ctx.max_y_pt.max(line_bottom_pt);
+
+        let mut run_cursors: Vec<(usize, usize)> = Vec::new();
+
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+                continue;
+            };
+
+            let run = glyph_run.run();
+            let run_idx = run.index();
+            let cursor = match run_cursors.iter_mut().find(|(idx, _)| *idx == run_idx) {
+                Some((_, c)) => c,
+                None => {
+                    run_cursors.push((run_idx, 0));
+                    &mut run_cursors.last_mut().unwrap().1
+                }
+            };
+
+            let glyph_count = glyph_run.glyphs().count();
+            if glyph_count == 0 {
+                continue;
+            }
+
+            let font_data = run.font();
+            let font_size_pt = run.font_size() * PT_PER_PX;
+            if font_size_pt <= 0.01 {
+                *cursor += glyph_count;
+                continue;
+            }
+
+            let brush_node_id = glyph_run.style().brush.id;
+            let color = doc
+                .get_node(brush_node_id)
+                .and_then(|n| n.primary_styles())
+                .map(|s| abs_color_to_rgba(s.clone_color().raw_components(), opacity))
+                .unwrap_or(fallback_color);
+
+            let mut shaped_glyphs = Vec::with_capacity(glyph_count);
+            for (glyph, cluster_range) in run
+                .visual_clusters()
+                .flat_map(|cluster| {
+                    let range = cluster.text_range();
+                    cluster.glyphs().map(move |g| (g, range.clone()))
+                })
+                .skip(*cursor)
+                .take(glyph_count)
+            {
+                let safe_range = clamp_text_range(&text_arc, cluster_range);
+                shaped_glyphs.push(ShapedGlyph {
+                    id: glyph.id,
+                    x_advance: glyph.advance * PT_PER_PX,
+                    x_offset: glyph.x * PT_PER_PX,
+                    y_offset: glyph.y * PT_PER_PX,
+                    text_range: safe_range,
+                });
+            }
+
+            *cursor += glyph_count;
+
+            if shaped_glyphs.is_empty() {
+                continue;
+            }
+
+            let blob_id = font_data.data.id();
+            let font_bytes = ctx.fonts.blob_bytes(&font_data.data);
+
+            let font = FontHandle {
+                blob_id,
+                data: font_bytes,
+                index: font_data.index,
+            };
+
+            let start_x_pt = (content_x_px + glyph_run.offset()) * PT_PER_PX;
+            let baseline_y_pt = (content_y_px + glyph_run.baseline()) * PT_PER_PX;
+
+            ctx.push_item(DisplayItem::GlyphRun {
+                x: start_x_pt,
+                y_baseline: baseline_y_pt,
+                line_top: line_top_pt,
+                line_bottom: line_bottom_pt,
+                font,
+                font_size: font_size_pt,
+                color,
+                text: Arc::clone(&text_arc),
+                glyphs: shaped_glyphs,
+            });
+        }
+    }
+}
+
+fn resolve_radius_pt<T>(lp: &T, basis_px: f32) -> f32
+where
+    T: std::fmt::Debug,
+{
+    // Parse simple computed pixel/percentage length debug representation cleanly
+    // without taking a direct `stylo` crate dependency.
+    let dbg = format!("{lp:?}");
+    if let Some(rest) = dbg.strip_prefix("Length(")
+        && let Some(num_str) = rest.split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-').find(|s| !s.is_empty())
+        && let Ok(px) = num_str.parse::<f32>()
+    {
+        return (px * PT_PER_PX).max(0.0);
+    }
+    if let Some(rest) = dbg.strip_prefix("Percentage(")
+        && let Some(num_str) = rest.split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-').find(|s| !s.is_empty())
+        && let Ok(pct) = num_str.parse::<f32>()
+    {
+        return (pct * basis_px * PT_PER_PX).max(0.0);
+    }
+    0.0
+}
+
+fn resolve_base_url(base_dir: Option<&Path>) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        base_dir
+            .and_then(|d| std::fs::canonicalize(d).ok())
+            .map(|abs| format!("file://{}/", abs.display()))
+            .unwrap_or_else(|| "file:///".to_string())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = base_dir;
+        "file:///".to_string()
+    }
+}
+
+fn parse_object_fit(dbg: &str) -> ImageFit {
+    match dbg.trim() {
+        "Contain" => ImageFit::Contain,
+        "Cover" => ImageFit::Cover,
+        "None" => ImageFit::None,
+        "ScaleDown" => ImageFit::ScaleDown,
+        _ => ImageFit::Fill,
+    }
+}
+
+fn preload_document_images(
+    doc: &mut BaseDocument,
+    base_dir: Option<&Path>,
+) -> HashMap<usize, LoadedImage> {
+    let mut pending: Vec<(usize, String)> = Vec::new();
+    let root_id = doc.root_element().id;
+    collect_img_sources(doc, root_id, &mut pending);
+
+    let mut loaded = HashMap::new();
+    for (node_id, src) in pending {
+        if let Some(img) = load_image_src(&src, base_dir) {
+            doc.load_resource(Resource::Image(
+                node_id,
+                ImageType::Image,
+                img.intrinsic_width,
+                img.intrinsic_height,
+                Arc::new(Vec::new()),
+            ));
+            loaded.insert(node_id, img);
+        }
+    }
+    loaded
+}
+
+fn collect_img_sources(doc: &BaseDocument, node_id: usize, out: &mut Vec<(usize, String)>) {
+    let Some(node) = doc.get_node(node_id) else {
+        return;
+    };
+    if let NodeData::Element(el) = &node.data
+        && el.name.local.as_ref().eq_ignore_ascii_case("img")
+        && let Some(src_attr) = el
+            .attrs()
+            .iter()
+            .find(|a| a.name.local.as_ref().eq_ignore_ascii_case("src"))
+    {
+        out.push((node_id, src_attr.value.clone()));
+    }
+    for &child_id in &node.children {
+        collect_img_sources(doc, child_id, out);
+    }
+}
+
+fn extract_document_title(doc: &BaseDocument, node_id: usize) -> Option<String> {
+    let node = doc.get_node(node_id)?;
+    if let NodeData::Element(el) = &node.data
+        && el.name.local.as_ref().eq_ignore_ascii_case("title")
+    {
+        let text = collect_plain_text(doc, node_id);
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    for &child_id in &node.children {
+        if let Some(found) = extract_document_title(doc, child_id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn abs_color_to_rgba(raw: &[f32; 4], opacity: f32) -> Rgba {
+    let r = (raw[0].clamp(0.0, 1.0) * 255.0).round() as u8;
+    let g = (raw[1].clamp(0.0, 1.0) * 255.0).round() as u8;
+    let b = (raw[2].clamp(0.0, 1.0) * 255.0).round() as u8;
+    let a = (raw[3].clamp(0.0, 1.0) * opacity).clamp(0.0, 1.0);
+    Rgba { r, g, b, a }
+}
+
+fn clamp_text_range(text: &str, range: Range<usize>) -> Range<usize> {
+    let len = text.len();
+    let start = range.start.min(len);
+    let end = range.end.min(len).max(start);
+    if text.is_char_boundary(start) && text.is_char_boundary(end) {
+        start..end
+    } else {
+        0..0
+    }
+}
+
+fn heading_level(tag: &str) -> Option<u8> {
+    match tag {
+        "h1" => Some(1),
+        "h2" => Some(2),
+        "h3" => Some(3),
+        _ => None,
+    }
+}
+
+fn collect_plain_text(doc: &BaseDocument, node_id: usize) -> String {
+    let mut out = String::new();
+    collect_plain_text_rec(doc, node_id, &mut out);
+    out
+}
+
+fn collect_plain_text_rec(doc: &BaseDocument, node_id: usize, out: &mut String) {
+    let Some(node) = doc.get_node(node_id) else {
+        return;
+    };
+    if let NodeData::Text(t) = &node.data {
+        out.push_str(&t.content);
+    }
+    for &child_id in &node.children {
+        collect_plain_text_rec(doc, child_id, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::paginate::paginate_display_list;
+
+    #[test]
+    fn border_collapse_deduplicates_shared_cell_edges() {
+        let html = r#"<!DOCTYPE html><html><head><style>
+            table { border-collapse: collapse; width: 300px; }
+            th, td { border: 1px solid #334155; padding: 6px; }
+        </style></head><body>
+            <table>
+                <thead><tr><th>A</th><th>B</th></tr></thead>
+                <tbody>
+                    <tr><td>1</td><td>2</td></tr>
+                    <tr><td>3</td><td>4</td></tr>
+                </tbody>
+            </table>
+        </body></html>"#;
+
+        let dl = layout_html(html, &RenderOptions::default()).expect("layout should succeed");
+        // Collect all emitted vertical and horizontal border segments.
+        let mut h_segments: Vec<(i32, i32, i32)> = Vec::new();
+        let mut v_segments: Vec<(i32, i32, i32)> = Vec::new();
+        for item in &dl.items {
+            if let DisplayItem::Border { x, y, w, h, widths, .. } = item {
+                if widths[0] > 0.01 {
+                    h_segments.push((y.round() as i32, x.round() as i32, (x + w).round() as i32));
+                }
+                if widths[2] > 0.01 {
+                    h_segments.push(((y + h).round() as i32, x.round() as i32, (x + w).round() as i32));
+                }
+                if widths[3] > 0.01 {
+                    v_segments.push((x.round() as i32, y.round() as i32, (y + h).round() as i32));
+                }
+                if widths[1] > 0.01 {
+                    v_segments.push(((x + w).round() as i32, y.round() as i32, (y + h).round() as i32));
+                }
+            }
+        }
+
+        // Verify zero duplicate vertical segments (interior shared divider between col A and col B
+        // must only appear once per row, never doubled).
+        let mut sorted_v = v_segments.clone();
+        sorted_v.sort();
+        sorted_v.dedup();
+        assert_eq!(
+            v_segments.len(),
+            sorted_v.len(),
+            "found duplicate overlapping vertical borders: {v_segments:?}"
+        );
+
+        let mut sorted_h = h_segments.clone();
+        sorted_h.sort();
+        sorted_h.dedup();
+        assert_eq!(
+            h_segments.len(),
+            sorted_h.len(),
+            "found duplicate overlapping horizontal borders: {h_segments:?}"
+        );
+    }
+
+    #[test]
+    fn colspan_and_rowspan_table_lays_out_and_paginates_without_overlap() {
+        let html = r#"<!DOCTYPE html><html><head><style>
+            body { margin: 0; font-family: sans-serif; font-size: 12px; }
+            table { border-collapse: collapse; width: 100%; }
+            th, td { border: 1px solid #cbd5e1; padding: 6px; }
+        </style></head><body>
+            <table>
+                <thead>
+                    <tr><th colspan="3">Summary Header</th></tr>
+                    <tr><th>Group</th><th>Item</th><th>Value</th></tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td rowspan="2">Alpha</td>
+                        <td>First</td>
+                        <td>100</td>
+                    </tr>
+                    <tr>
+                        <td>Second</td>
+                        <td>200</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2">Total</td>
+                        <td>300</td>
+                    </tr>
+                </tbody>
+            </table>
+        </body></html>"#;
+
+        let dl = layout_html(html, &RenderOptions::default()).expect("layout should succeed");
+        let text_runs: Vec<(f32, f32, String)> = dl
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DisplayItem::GlyphRun {
+                    x,
+                    y_baseline,
+                    text,
+                    glyphs,
+                    ..
+                } if !glyphs.is_empty() => {
+                    let s: String = glyphs
+                        .iter()
+                        .filter_map(|g| text.get(g.text_range.clone()))
+                        .collect();
+                    Some((*x, *y_baseline, s))
+                }
+                _ => None,
+            })
+            .collect();
+
+        assert!(!text_runs.is_empty(), "expected laid-out table text runs");
+        for label in ["Summary", "Alpha", "First", "Second", "Total", "300"] {
+            assert!(
+                text_runs.iter().any(|(_, _, s)| s.contains(label)),
+                "missing table cell text '{label}' in {text_runs:?}"
+            );
+        }
+
+        // Verify two distinct text cells don't land on the exact same (x, y) baseline coordinate.
+        for i in 0..text_runs.len() {
+            for j in (i + 1)..text_runs.len() {
+                let (x1, y1, ref s1) = text_runs[i];
+                let (x2, y2, ref s2) = text_runs[j];
+                let same_pos = (x1 - x2).abs() < 2.0 && (y1 - y2).abs() < 2.0;
+                assert!(
+                    !same_pos || s1 == s2,
+                    "overlapping table cells '{s1}' and '{s2}' at ({x1}, {y1})"
+                );
+            }
+        }
+
+        // Ensure pagination handles the merged table cleanly.
+        let paginated = paginate_display_list(dl, 400.0);
+        assert_eq!(paginated.pages.len(), 1);
+    }
+}

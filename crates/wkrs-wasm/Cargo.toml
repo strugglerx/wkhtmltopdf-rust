@@ -1,0 +1,21 @@
+[package]
+name = "wkrs-wasm"
+version = "0.2.0"
+edition = "2024"
+license-file = "../../LICENSE"
+repository.workspace = true
+homepage.workspace = true
+description = "WebAssembly (wasm32-unknown-unknown) bindings for wkrs pure-Rust HTML/CSS to Vector PDF rendering"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]
+
+[dependencies]
+wkrs-core = { path = "../wkrs-core", default-features = false }
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"

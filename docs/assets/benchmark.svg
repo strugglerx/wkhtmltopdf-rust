@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="400" viewBox="0 0 960 400" role="img" aria-label="wkrs Performance and Memory Benchmark Report">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="latencyBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="latencyHot" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="rssBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .title { font-size: 19px; font-weight: 700; fill: #f8fafc; }
+      .subtitle { font-size: 11.5px; fill: #94a3b8; }
+      .badge-text { font-size: 10.5px; font-weight: 700; fill: #34d399; }
+      .panel-title { font-size: 13px; font-weight: 700; fill: #e2e8f0; }
+      .panel-sub { font-size: 10.5px; fill: #64748b; }
+      .row-label { font-size: 11.5px; font-weight: 600; fill: #e2e8f0; }
+      .row-meta { font-size: 9.5px; fill: #94a3b8; }
+      .val { font-size: 11px; font-weight: 700; fill: #f8fafc; }
+      .val-dim { font-size: 9.2px; fill: #94a3b8; }
+      .axis { font-size: 9.5px; fill: #64748b; }
+      .footer { font-size: 10px; fill: #64748b; }
+    </style>
+  </defs>
+
+  <!-- Card Background -->
+  <rect x="0.5" y="0.5" width="959" height="399" rx="14" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Accent Top Line -->
+  <rect x="28" y="0" width="904" height="3" rx="1.5" fill="url(#latencyBar)"/>
+
+  <!-- Header -->
+  <text x="28" y="39" class="font title">wkrs Performance &amp; Memory Benchmarks</text>
+  <text x="28" y="58" class="font subtitle">SharedFontState + Batched Chrome Layout · Pure-Rust Release Binary (11.34 MiB LTO + strip)</text>
+
+  <!-- Gain Badge -->
+  <rect x="684" y="23" width="248" height="30" rx="15" fill="#064e3b" fill-opacity="0.55" stroke="#10b981" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="808" y="42" text-anchor="middle" class="font badge-text">32p Stress: 5.4× Faster · 7.2× Less RSS</text>
+
+  <!-- Left Panel: Render Latency (ms) -->
+  <!-- Panel box: x=28..472 (w=444), y=78..346 (h=268) -->
+  <rect x="28" y="78" width="444" height="268" rx="10" fill="#1e293b" fill-opacity="0.42" stroke="#334155" stroke-opacity="0.6" stroke-width="1"/>
+  <text x="46" y="104" class="font panel-title">Render Latency (ms)</text>
+  <text x="454" y="104" text-anchor="end" class="font panel-sub">Lower is better</text>
+
+  <!-- Left Grid: bar origin x=186, max bar w=175 (scale 0..250 ms => 0.7 px/ms) -->
+  <g stroke="#334155" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2,3">
+    <line x1="186" y1="120" x2="186" y2="312"/>
+    <line x1="256" y1="120" x2="256" y2="312"/>
+    <line x1="326" y1="120" x2="326" y2="312"/>
+    <line x1="361" y1="120" x2="361" y2="312"/>
+  </g>
+  <text x="186" y="328" text-anchor="middle" class="font axis">0</text>
+  <text x="256" y="328" text-anchor="middle" class="font axis">100</text>
+  <text x="326" y="328" text-anchor="middle" class="font axis">200</text>
+  <text x="361" y="328" text-anchor="middle" class="font axis">250 ms</text>
+
+  <!-- Case A: 81.2 ms -> 56.8 px -->
+  <text x="46" y="140" class="font row-label">A · demo.html</text>
+  <text x="46" y="153" class="font row-meta">6p · Cover + TOC + Back</text>
+  <rect x="186" y="131" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="186" y="131" width="56.8" height="18" rx="4" fill="url(#latencyBar)"/>
+  <text x="372" y="144" class="font val">81.2 ms</text>
+
+  <!-- Case B: 68.1 ms -> 47.7 px -->
+  <text x="46" y="178" class="font row-label">B · report_images</text>
+  <text x="46" y="191" class="font row-meta">2p · PNG + JPEG + Grid</text>
+  <rect x="186" y="169" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="186" y="169" width="47.7" height="18" rx="4" fill="url(#latencyBar)"/>
+  <text x="372" y="182" class="font val">68.1 ms</text>
+
+  <!-- Case C: 68.6 ms -> 48.0 px -->
+  <text x="46" y="216" class="font row-label">C · financial_L</text>
+  <text x="46" y="229" class="font row-meta">5p · A4-L · 96-row table</text>
+  <rect x="186" y="207" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="186" y="207" width="48.0" height="18" rx="4" fill="url(#latencyBar)"/>
+  <text x="372" y="220" class="font val">68.6 ms</text>
+
+  <!-- Case D: 207.5 ms -> 145.3 px -->
+  <text x="46" y="254" class="font row-label">D · report_stress</text>
+  <text x="46" y="267" class="font row-meta">32p · 294 rows · 14 imgs</text>
+  <rect x="186" y="245" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="186" y="245" width="145.3" height="18" rx="4" fill="url(#latencyBar)"/>
+  <text x="372" y="256" class="font val">207.5 ms</text>
+  <text x="372" y="268" class="font val-dim">was 1,119.5 ms</text>
+
+  <!-- Case E: 46.0 ms -> 32.2 px -->
+  <text x="46" y="292" class="font row-label">E · HTTP --serve</text>
+  <text x="46" y="305" class="font row-meta">6p · Warm avg (10 reqs)</text>
+  <rect x="186" y="283" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="186" y="283" width="32.2" height="18" rx="4" fill="url(#latencyHot)"/>
+  <text x="372" y="294" class="font val" style="fill:#34d399;">46.0 ms</text>
+  <text x="372" y="306" class="font val-dim">p95: 48.2 ms</text>
+
+  <!-- Right Panel: Peak RSS Memory (MB) -->
+  <!-- Panel box: x=488..932 (w=444), y=78..346 (h=268) -->
+  <rect x="488" y="78" width="444" height="268" rx="10" fill="#1e293b" fill-opacity="0.42" stroke="#334155" stroke-opacity="0.6" stroke-width="1"/>
+  <text x="506" y="104" class="font panel-title">Peak RSS Memory (MB)</text>
+  <text x="914" y="104" text-anchor="end" class="font panel-sub">Lower is better</text>
+
+  <!-- Right Grid: bar origin x=646, max bar w=175 (scale 0..250 MB => 0.7 px/MB) -->
+  <g stroke="#334155" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2,3">
+    <line x1="646" y1="120" x2="646" y2="312"/>
+    <line x1="716" y1="120" x2="716" y2="312"/>
+    <line x1="786" y1="120" x2="786" y2="312"/>
+    <line x1="821" y1="120" x2="821" y2="312"/>
+  </g>
+  <text x="646" y="328" text-anchor="middle" class="font axis">0</text>
+  <text x="716" y="328" text-anchor="middle" class="font axis">100</text>
+  <text x="786" y="328" text-anchor="middle" class="font axis">200</text>
+  <text x="821" y="328" text-anchor="middle" class="font axis">250 MB</text>
+
+  <!-- Case A: 192.9 MB -> 135.0 px -->
+  <text x="506" y="140" class="font row-label">A · demo.html</text>
+  <text x="506" y="153" class="font row-meta">219.7 KB PDF</text>
+  <rect x="646" y="131" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="646" y="131" width="135.0" height="18" rx="4" fill="url(#rssBar)"/>
+  <text x="832" y="144" class="font val">192.9 MB</text>
+
+  <!-- Case B: 116.6 MB -> 81.6 px -->
+  <text x="506" y="178" class="font row-label">B · report_images</text>
+  <text x="506" y="191" class="font row-meta">204.0 KB PDF</text>
+  <rect x="646" y="169" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="646" y="169" width="81.6" height="18" rx="4" fill="url(#rssBar)"/>
+  <text x="832" y="182" class="font val">116.6 MB</text>
+
+  <!-- Case C: 120.7 MB -> 84.5 px -->
+  <text x="506" y="216" class="font row-label">C · financial_L</text>
+  <text x="506" y="229" class="font row-meta">103.2 KB PDF</text>
+  <rect x="646" y="207" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="646" y="207" width="84.5" height="18" rx="4" fill="url(#rssBar)"/>
+  <text x="832" y="220" class="font val">120.7 MB</text>
+
+  <!-- Case D: 216.2 MB -> 151.3 px -->
+  <text x="506" y="254" class="font row-label">D · report_stress</text>
+  <text x="506" y="267" class="font row-meta">413.5 KB PDF</text>
+  <rect x="646" y="245" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="646" y="245" width="151.3" height="18" rx="4" fill="url(#rssBar)"/>
+  <text x="832" y="256" class="font val">216.2 MB</text>
+  <text x="832" y="268" class="font val-dim">was 1,551.6 MB</text>
+
+  <!-- Case E: 207.5 MB -> 145.3 px -->
+  <text x="506" y="292" class="font row-label">E · HTTP --serve</text>
+  <text x="506" y="305" class="font row-meta">Steady server RSS</text>
+  <rect x="646" y="283" width="175" height="18" rx="4" fill="#0f172a"/>
+  <rect x="646" y="283" width="145.3" height="18" rx="4" fill="url(#latencyHot)"/>
+  <text x="832" y="296" class="font val" style="fill:#34d399;">207.5 MB</text>
+
+  <!-- Footer -->
+  <text x="28" y="374" class="font footer">Environment: Apple M1 Pro · macOS 15.8.3 (arm64) · rustc 1.99.1 · CLI measured via /usr/bin/time -l (median of 3 trials) · Reproduce: make bench</text>
+</svg>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+      font-size: 10px;
+      color: #64748b;
+      line-height: 1.4;
+    }
+    .hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .hdr-left {
+      font-weight: 700;
+      color: #1e3a8a;
+    }
+    .hdr-right {
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <span class="hdr-left">wkrs 年度技术架构与效能评估报告</span>
+    <span class="hdr-right">{{section}}</span>
+  </div>
+</body>
+</html>

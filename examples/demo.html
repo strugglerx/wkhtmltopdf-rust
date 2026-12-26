@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>wkrs 年度技术架构与效能评估报告</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: #1f2937;
+      background-color: #ffffff;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 18px 0 10px 0;
+      padding-bottom: 6px;
+      border-bottom: 2px solid #1e3a8a;
+    }
+
+    h1.chapter-break {
+      page-break-before: always;
+      margin-top: 0;
+    }
+
+    h2 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #1e3a8a;
+      margin: 16px 0 8px 0;
+      padding-left: 8px;
+      border-left: 4px solid #3b82f6;
+    }
+
+    h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #334155;
+      margin: 12px 0 6px 0;
+    }
+
+    p {
+      margin: 0 0 9px 0;
+    }
+
+    code {
+      font-family: Menlo, Consolas, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", monospace;
+      font-size: 11px;
+      background-color: #f1f5f9;
+      padding: 1px 4px;
+      border-radius: 3px;
+      color: #0f172a;
+    }
+
+    .kpi-row {
+      display: flex;
+      gap: 12px;
+      margin: 12px 0 16px 0;
+      break-inside: avoid;
+    }
+
+    .kpi-card {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 12px 14px;
+      background-color: #f8fafc;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: #1d4ed8;
+      margin: 2px 0 4px 0;
+    }
+
+    .kpi-sub {
+      font-size: 10.5px;
+      color: #64748b;
+      margin: 0;
+    }
+
+    .badge-row {
+      display: flex;
+      gap: 8px;
+      margin: 8px 0 14px 0;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background-color: #dbeafe;
+      color: #1d4ed8;
+      border: 1px solid #93c5fd;
+    }
+
+    .badge-green {
+      background-color: #dcfce7;
+      color: #15803d;
+      border: 1px solid #86efac;
+    }
+
+    .badge-amber {
+      background-color: #fef3c7;
+      color: #b45309;
+      border: 1px solid #fcd34d;
+    }
+
+    .callout {
+      background-color: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid #2563eb;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin: 12px 0 16px 0;
+      color: #1e3a8a;
+      break-inside: avoid;
+    }
+
+    .chart-box {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 14px 16px;
+      background-color: #f8fafc;
+      margin: 12px 0 16px 0;
+      break-inside: avoid;
+    }
+
+    .chart-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 10px;
+    }
+
+    .bar-row {
+      display: flex;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .bar-label {
+      width: 150px;
+      font-size: 11px;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    .bar-track {
+      flex: 1;
+      height: 14px;
+      background-color: #e2e8f0;
+      border-radius: 7px;
+      margin: 0 10px;
+    }
+
+    .bar-fill {
+      height: 14px;
+      border-radius: 7px;
+      background-color: #2563eb;
+    }
+
+    .bar-fill-green {
+      background-color: #16a34a;
+    }
+
+    .bar-fill-slate {
+      background-color: #64748b;
+    }
+
+    .bar-fill-amber {
+      background-color: #d97706;
+    }
+
+    .bar-val {
+      width: 82px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0f172a;
+      text-align: right;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 16px 0;
+      font-size: 11.5px;
+    }
+
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 7px 9px;
+      text-align: left;
+    }
+
+    th {
+      background-color: #0f172a;
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    tbody tr:nth-child(even) {
+      background-color: #f8fafc;
+    }
+
+    .two-col {
+      display: flex;
+      gap: 14px;
+      margin: 10px 0 14px 0;
+      break-inside: avoid;
+    }
+
+    .col-card {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 12px 14px;
+      background-color: #ffffff;
+    }
+
+    .col-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 6px;
+    }
+
+    ul {
+      margin: 6px 0 12px 0;
+      padding-left: 18px;
+    }
+
+    li {
+      margin-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>1. 执行摘要与架构演进 (Executive Summary)</h1>
+  <p>
+    <strong>wkhtmltopdf-rust (wkrs)</strong> 是一套面向企业级电子合同、政企评估报告与高并发账单导出的纯 Rust HTML/CSS 矢量 PDF 渲染引擎。
+    相比传统依赖 QtWebKit 且已归档停更的 <code>wkhtmltopdf</code>，以及动辄 300MB+ 镜像体积与高内存占用的 Headless Chromium，wkrs 通过模块化纯 Rust 渲染管线实现了极速冷启动、单二进制交付与精准的中文排版保真度。
+  </p>
+
+  <div class="kpi-row">
+    <div class="kpi-card">
+      <div class="kpi-label">发行包体积 (Release Binary)</div>
+      <div class="kpi-value">11.1 MB</div>
+      <p class="kpi-sub">LTO + Strip 单二进制，相比 Chromium 缩减 96%</p>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">中文子集嵌入 (CJK Subsetting)</div>
+      <div class="kpi-value">~210 KB</div>
+      <p class="kpi-sub">仅嵌入文档实际使用字形，支持 100% 复制检索</p>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">多段文档管线 (Full Pipeline)</div>
+      <div class="kpi-value">Cover + TOC</div>
+      <p class="kpi-sub">全出血封面、自动页码目录、页眉页脚与 PDF 书签</p>
+    </div>
+  </div>
+
+  <div class="badge-row">
+    <span class="badge">Pure Rust 2024</span>
+    <span class="badge badge-green">Zero Headless Browser</span>
+    <span class="badge badge-amber">Auto Repeating &lt;thead&gt;</span>
+    <span class="badge">PDF Outlines &amp; Bookmarks</span>
+  </div>
+
+  <h2>1.1 核心引擎解耦设计</h2>
+  <p>
+    为避免单体巨石代码难以维护，引擎层采用严格的中间表示（<code>DisplayList IR</code>）将 HTML/CSS 布局（Blitz + Stylo + Taffy + Parley）与矢量 PDF 后端（Krilla）完全解耦。
+    布局层不感知 PDF 文件格式，渲染层不感知 DOM 节点；分页器（<code>paginate.rs</code>）与页眉页脚引擎（<code>chrome.rs</code>）均作为纯函数模块独立可测。
+  </p>
+
+  <div class="chart-box">
+    <div class="chart-title">同类 HTML-to-PDF 方案资源开销对比（越低越好 / 镜像与内存基准）</div>
+    <div class="bar-row">
+      <div class="bar-label">wkrs (Pure Rust)</div>
+      <div class="bar-track"><div class="bar-fill bar-fill-green" style="width: 6%;"></div></div>
+      <div class="bar-val">11 MB</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">wkhtmltopdf (QtWebKit)</div>
+      <div class="bar-track"><div class="bar-fill bar-fill-amber" style="width: 32%;"></div></div>
+      <div class="bar-val">95 MB</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">WeasyPrint (Python+Cairo)</div>
+      <div class="bar-track"><div class="bar-fill" style="width: 48%;"></div></div>
+      <div class="bar-val">160 MB</div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">Headless Chromium</div>
+      <div class="bar-track"><div class="bar-fill bar-fill-slate" style="width: 100%;"></div></div>
+      <div class="bar-val">350+ MB</div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <strong>架构关键收益：</strong>
+    在多段文档装配阶段（封面 + 目录 + 正文），wkrs 通过统一的 <code>KrillaFontCache</code> 在单个 <code>krilla::Document</code> 中完成全部页面绘制与一次字体子集化，既消除了合并多个 PDF 造成的重复字库膨胀，又原生注入了支持 PDF 阅读器侧边栏跳转的嵌套书签大纲（<code>/Outlines</code>）。
+  </div>
+
+  <h1>2. 全链路模块验收明细表 (Cross-Page Table Showcase)</h1>
+  <h2>2.1 跨页自动重复表头验证</h2>
+  <p>
+    在企业财务对账单、审计清单与系统验收矩阵中，长表格经常横跨多个物理页面。下表包含 16 项完整工程验收指标，用于实测跨页行防截断以及在续页顶部自动重复渲染 <code>&lt;thead&gt;</code> 表头的能力：
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 10%;">编号</th>
+        <th style="width: 24%;">能力模块 (Capability)</th>
+        <th style="width: 44%;">验收细则与技术实现 (Specification)</th>
+        <th style="width: 12%;">负责人</th>
+        <th style="width: 10%;">状态</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>M-01</td>
+        <td>HTML5 / CSS3 级联</td>
+        <td>基于 blitz-html 与 Stylo 解析选择器、盒模型与继承属性</td>
+        <td>Engine</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-02</td>
+        <td>Flexbox 与 Grid 布局</td>
+        <td>基于 Taffy 计算弹性卡片、双栏对齐与自适应间距</td>
+        <td>Engine</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-03</td>
+        <td>中英文混排塑形</td>
+        <td>基于 Parley 与 HarfRust 完成 CJK/Latin 混排断行与字距调整</td>
+        <td>Engine</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-04</td>
+        <td>圆角与边框矢量绘制</td>
+        <td>通过贝塞尔圆弧路径渲染 border-radius 圆角卡片与状态徽章</td>
+        <td>PDF</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-05</td>
+        <td>系统与目录字体发现</td>
+        <td>支持 --font-dir 自定义目录优先加载及 macOS/Linux 系统 TTC 索引</td>
+        <td>Fonts</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-06</td>
+        <td>CJK 字体子集嵌入</td>
+        <td>Krilla 自动裁剪未使用字形并生成完整 ToUnicode CMap 映射表</td>
+        <td>PDF</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-07</td>
+        <td>防截断行安全分页</td>
+        <td>检测跨页文本行与原子区块，将分页点提前避免文字腰斩</td>
+        <td>Paginate</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-08</td>
+        <td>强制分页控制</td>
+        <td>识别 CSS page-break-before: always 与 break-inside: avoid</td>
+        <td>Paginate</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-09</td>
+        <td>跨页自动重复表头</td>
+        <td>长表格跨页时自动在续页顶部保留并重绘 &lt;thead&gt; 标题栏</td>
+        <td>Paginate</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-10</td>
+        <td>全出血封面页装配</td>
+        <td>--cover 零边距独立渲染，自动抑制页眉页脚与页码计数</td>
+        <td>Pipeline</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-11</td>
+        <td>自动目录生成 (TOC)</td>
+        <td>两遍法提取 h1~h3 标题物理页码，生成带点状引导线的目录页</td>
+        <td>Pipeline</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-12</td>
+        <td>PDF 侧边栏书签大纲</td>
+        <td>构建嵌套 h1→h2→h3 Outline 树并绑定精确 XyzDestination 坐标</td>
+        <td>Pipeline</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-13</td>
+        <td>动态页眉与章节变量</td>
+        <td>支持 --header-html 与 {{section}} / {{title}} 逐页动态替换</td>
+        <td>Chrome</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-14</td>
+        <td>动态页脚与页码计数</td>
+        <td>支持 --footer-html、{{page}} / {{total_pages}} 与 --page-offset</td>
+        <td>Chrome</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-15</td>
+        <td>纸张尺寸与横纵向切换</td>
+        <td>支持 A4/A3/A5/Letter/Legal 及 --orientation portrait/landscape</td>
+        <td>CLI</td>
+        <td>已通过</td>
+      </tr>
+      <tr>
+        <td>M-16</td>
+        <td>异步 HTTP 渲染微服务</td>
+        <td>Axum POST /render 完整对齐 CLI 管线，CPU 任务隔离至阻塞线程池</td>
+        <td>Server</td>
+        <td>已通过</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h1 class="chapter-break">3. 生产部署指南与质量结论 (Deployment &amp; Conclusion)</h1>
+  <h2>3.1 CLI 与 HTTP 微服务双模交付</h2>
+  <p>
+    本章节通过 CSS <code>page-break-before: always</code> 强制开启新页，演示章节换页控制与页眉 <code>{{section}}</code> 自动切换。
+    在生产环境中，运维团队可根据吞吐规模灵活选择命令行批量渲染或常驻 HTTP 微服务模式：
+  </p>
+
+  <div class="two-col">
+    <div class="col-card">
+      <div class="col-title">CLI 命令行模式（批处理 / CI 归档）</div>
+      <p style="font-size: 11.5px; color: #475569; margin: 0;">
+        直接通过单文件二进制 <code>wkrs</code> 执行离线转换，支持 <code>--cover</code>、<code>--toc</code>、<code>--header-html</code>、<code>--footer-html</code> 与 <code>--font-dir</code>，适合定时报表脚本与信创内网离线归档。
+      </p>
+    </div>
+    <div class="col-card">
+      <div class="col-title">HTTP 微服务模式（高并发业务接入）</div>
+      <p style="font-size: 11.5px; color: #475569; margin: 0;">
+        执行 <code>wkrs --serve --port 8080</code> 启动 Axum 异步服务，业务后端通过 <code>POST /render</code> 提交 JSON（含正文、封面、页眉页脚与目录开关）即可毫秒级获取标准 <code>application/pdf</code> 响应流。
+      </p>
+    </div>
+  </div>
+
+  <h2>3.2 质量验收结论</h2>
+  <h3>3.2.1 排版与视觉一致性</h3>
+  <ul>
+    <li><strong>全出血封面：</strong> 第 1 页完整呈现深蓝几何封面，无任何页眉页脚干扰。</li>
+    <li><strong>自动目录与大纲同步：</strong> 目录页列出全部 h1~h3 章节，点状引导线对齐清晰，右侧页码与正文页脚 <code>第 X 页 / 共 Y 页</code> 100% 一致，PDF 阅读器侧边栏书签可精准跳转。</li>
+    <li><strong>长表格与分页稳定性：</strong> 跨页表格自动在续页顶部重复深色表头，无文字行腰斩、无行内截断、无中文缺字。</li>
+  </ul>
+
+  <h3>3.2.2 后续演进方向</h3>
+  <p>
+    后续版本将持续增强 SVG/位图内联渲染、CSS Grid 复杂跨列以及多节点分布式渲染池能力，致力于打造 Rust 生态最轻快、最可靠的 HTML 到矢量 PDF 工业级基础设施。
+  </p>
+</body>
+</html>

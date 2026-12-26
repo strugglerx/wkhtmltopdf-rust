@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/wkrs-core",
+    "crates/wkrs-cli",
+    "crates/wkrs-wasm",
+]
+default-members = [
+    "crates/wkrs-cli",
+    "crates/wkrs-core",
+]
+
+[workspace.package]
+repository = "https://github.com/strugglerx/wkhtmltopdf-rust"
+homepage = "https://github.com/strugglerx/wkhtmltopdf-rust"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

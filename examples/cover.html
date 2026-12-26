@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>wkrs 年度技术架构与效能评估报告</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      width: 793px;
+      height: 1122px;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      background-color: #0b172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 46px 56px 24px 56px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #60a5fa;
+    }
+    .conf-badge {
+      padding: 5px 14px;
+      border-radius: 14px;
+      background-color: #1e293b;
+      border: 1px solid #334155;
+      color: #f59e0b;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .hero {
+      padding: 64px 56px 40px 56px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .accent-rule {
+      width: 72px;
+      height: 6px;
+      background-color: #3b82f6;
+      border-radius: 3px;
+      margin-bottom: 24px;
+    }
+    .kicker {
+      font-size: 13px;
+      font-weight: 700;
+      color: #93c5fd;
+      letter-spacing: 2px;
+      margin-bottom: 14px;
+    }
+    .title {
+      font-size: 40px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: #ffffff;
+      margin: 0 0 18px 0;
+    }
+    .subtitle {
+      font-size: 17px;
+      line-height: 1.6;
+      color: #cbd5e1;
+      margin: 0 0 42px 0;
+    }
+    .summary-strip {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .pill-card {
+      flex: 1;
+      background-color: #132238;
+      border: 1px solid #243b5a;
+      border-radius: 8px;
+      padding: 16px 18px;
+    }
+    .pill-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: #60a5fa;
+      margin-bottom: 4px;
+    }
+    .pill-label {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .meta-panel {
+      background-color: #111f35;
+      border-top: 2px solid #2563eb;
+      padding: 36px 56px 44px 56px;
+    }
+    .meta-grid {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 20px;
+    }
+    .meta-col {
+      flex: 1;
+    }
+    .meta-label {
+      font-size: 10px;
+      color: #64748b;
+      margin-bottom: 4px;
+      letter-spacing: 0.8px;
+    }
+    .meta-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+    .cover-foot {
+      padding-top: 16px;
+      border-top: 1px solid #1e293b;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div class="brand">WKRS · PURE-RUST PDF ENGINE</div>
+    <div class="conf-badge">机密文件 · 内部评审版</div>
+  </div>
+
+  <div class="hero">
+    <div class="accent-rule"></div>
+    <div class="kicker">ENTERPRISE ARCHITECTURE &amp; BENCHMARK REPORT</div>
+    <h1 class="title">wkrs 年度技术架构与<br/>矢量 PDF 效能评估报告</h1>
+    <p class="subtitle">
+      零 Headless Chrome 依赖的下一代纯 Rust HTML/CSS 矢量排版引擎：<br/>
+      涵盖 Blitz 现代布局、Krilla 字体子集嵌入、自动目录大纲与高并发微服务架构评估。
+    </p>
+    <div class="summary-strip">
+      <div class="pill-card">
+        <div class="pill-value">11 MB</div>
+        <div class="pill-label">单二进制交付体积 (LTO + Strip)</div>
+      </div>
+      <div class="pill-card">
+        <div class="pill-value">&lt; 50 ms</div>
+        <div class="pill-label">标准多页中文报告渲染延迟</div>
+      </div>
+      <div class="pill-card">
+        <div class="pill-value">100%</div>
+        <div class="pill-label">矢量字形与 CJK 子集嵌入保真度</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="meta-panel">
+    <div class="meta-grid">
+      <div class="meta-col">
+        <div class="meta-label">编制单位 / AUTHOR</div>
+        <div class="meta-value">基础设施与文档引擎架构组</div>
+      </div>
+      <div class="meta-col">
+        <div class="meta-label">文档版本 / VERSION</div>
+        <div class="meta-value">v0.2.0 · Production Pipeline</div>
+      </div>
+      <div class="meta-col">
+        <div class="meta-label">发布日期 / DATE</div>
+        <div class="meta-value">2026-12-26</div>
+      </div>
+    </div>
+    <div class="meta-grid">
+      <div class="meta-col">
+        <div class="meta-label">适用范围 / SCOPE</div>
+        <div class="meta-value">政企合同、财务报表、信创离线部署</div>
+      </div>
+      <div class="meta-col">
+        <div class="meta-label">核心技术栈 / STACK</div>
+        <div class="meta-value">Blitz + Taffy + Parley + Krilla + Axum</div>
+      </div>
+      <div class="meta-col">
+        <div class="meta-label">开源许可 / LICENSE</div>
+        <div class="meta-value">MIT + No Claude (MITNC-1.0)</div>
+      </div>
+    </div>
+    <div class="cover-foot">
+      <span>wkhtmltopdf-rust (wkrs) — Executive Showcase Report</span>
+      <span>A4 · 210mm × 297mm · Vector PDF 1.7</span>
+    </div>
+  </div>
+</body>
+</html>

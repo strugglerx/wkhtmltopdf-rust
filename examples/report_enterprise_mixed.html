@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>2026 年度企业级云原生平台交付主服务协议与合规审计报告</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-size: 11.5px;
+      line-height: 1.65;
+      color: #1e293b;
+      background-color: #ffffff;
+    }
+
+    section {
+      margin: 0;
+      padding: 0;
+    }
+
+    .doc-masthead {
+      border-bottom: 2.5px solid #0f172a;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .doc-kicker {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: #b91c1c;
+      margin-bottom: 4px;
+    }
+
+    .doc-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 6px 0;
+      line-height: 1.3;
+    }
+
+    .doc-subtitle {
+      font-size: 11px;
+      color: #475569;
+      margin: 0 0 10px 0;
+    }
+
+    .meta-grid {
+      display: flex;
+      gap: 10px;
+      background-color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 8px 12px;
+      break-inside: avoid;
+    }
+
+    .meta-cell {
+      flex: 1;
+    }
+
+    .meta-label {
+      font-size: 9.5px;
+      color: #64748b;
+    }
+
+    .meta-value {
+      font-size: 11px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .kpi-row {
+      display: flex;
+      gap: 10px;
+      margin: 12px 0 14px 0;
+      break-inside: avoid;
+    }
+
+    .kpi-card {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      border-top: 3px solid #1e3a8a;
+      border-radius: 6px;
+      padding: 9px 11px;
+      background-color: #ffffff;
+    }
+
+    .kpi-label {
+      font-size: 10px;
+      color: #64748b;
+    }
+
+    .kpi-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: #1e3a8a;
+      margin: 2px 0;
+    }
+
+    .kpi-note {
+      font-size: 9.5px;
+      color: #475569;
+    }
+
+    h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 14px 0 8px 0;
+      padding-bottom: 5px;
+      border-bottom: 1.5px solid #1e3a8a;
+    }
+
+    h2 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e3a8a;
+      margin: 12px 0 6px 0;
+      padding-left: 8px;
+      border-left: 3.5px solid #2563eb;
+    }
+
+    p {
+      margin: 0 0 8px 0;
+      text-align: justify;
+    }
+
+    .clause-box {
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-left: 3.5px solid #0f172a;
+      border-radius: 4px;
+      padding: 9px 12px;
+      margin: 8px 0 12px 0;
+      break-inside: avoid;
+    }
+
+    .clause-title {
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px 0;
+      font-size: 10.5px;
+    }
+
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 7px;
+      text-align: left;
+    }
+
+    th {
+      background-color: #0f172a;
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    tbody tr:nth-child(even) {
+      background-color: #f8fafc;
+    }
+
+    tr.subtotal td {
+      background-color: #dbeafe;
+      color: #1e3a8a;
+      font-weight: 700;
+    }
+
+    tr.grand-total td {
+      background-color: #0f172a;
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .num {
+      text-align: right;
+    }
+
+    .center {
+      text-align: center;
+    }
+
+    .status-pass {
+      color: #15803d;
+      font-weight: 700;
+    }
+
+    .status-review {
+      color: #b45309;
+      font-weight: 700;
+    }
+
+    .landscape-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 2px solid #1e3a8a;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+
+    .landscape-tag {
+      font-size: 10px;
+      font-weight: 700;
+      color: #1d4ed8;
+      background-color: #dbeafe;
+      border: 1px solid #93c5fd;
+      border-radius: 10px;
+      padding: 2px 9px;
+    }
+
+    .legal-notice {
+      background-color: #fef2f2;
+      border: 1px solid #fecaca;
+      border-left: 4px solid #dc2626;
+      border-radius: 4px;
+      padding: 10px 12px;
+      margin: 12px 0 16px 0;
+      font-size: 11px;
+      color: #7f1d1d;
+      break-inside: avoid;
+    }
+
+    .approval-table {
+      margin-top: 10px;
+      margin-bottom: 22px;
+    }
+
+    .signature-section {
+      margin-top: 24px;
+      display: flex;
+      gap: 20px;
+      break-inside: avoid;
+    }
+
+    .sig-card {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 14px 16px;
+      min-height: 210px;
+      background-color: #ffffff;
+    }
+
+    .sig-card-primary {
+      border-color: #94a3b8;
+      background-color: #f8fafc;
+    }
+
+    .sig-role {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f172a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+
+    .sig-line {
+      font-size: 11px;
+      color: #334155;
+      margin-bottom: 8px;
+    }
+
+    .sig-seal-placeholder {
+      margin-top: 28px;
+      padding-top: 10px;
+      border-top: 1px dashed #94a3b8;
+      font-size: 10px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== SECTION 1: PORTRAIT (EXECUTIVE SUMMARY & CLAUSES) ==================== -->
+  <section data-orientation="portrait">
+    <div class="doc-masthead">
+      <div class="doc-kicker">ENTERPRISE MASTER SERVICE AGREEMENT &amp; COMPLIANCE AUDIT REPORT · 机密归档件</div>
+      <div class="doc-title">2026 年度企业级云原生平台与信创交付主服务协议及合规审计报告</div>
+      <div class="doc-subtitle">星辰架构技术有限公司（签发与承建方） · 混合版式（纵横混排）与电子签章/骑缝章标准交付样件</div>
+      <div class="meta-grid">
+        <div class="meta-cell">
+          <div class="meta-label">协议及报告编号</div>
+          <div class="meta-value">XC-2026-MSA-0892</div>
+        </div>
+        <div class="meta-cell">
+          <div class="meta-label">安全密级</div>
+          <div class="meta-value">内部机密 (L3)</div>
+        </div>
+        <div class="meta-cell">
+          <div class="meta-label">生效周期</div>
+          <div class="meta-value">2026-01-01 至 2026-12-31</div>
+        </div>
+        <div class="meta-cell">
+          <div class="meta-label">审计基准</div>
+          <div class="meta-value">等保 2.0 三级 / 达梦 DM8</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-label">年度核定合同总额 (CNY)</div>
+        <div class="kpi-val">¥ 18,650,000</div>
+        <div class="kpi-note">含 16 个核心交付与运维子项</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">核心业务 SLA 承诺</div>
+        <div class="kpi-val">99.99%</div>
+        <div class="kpi-note">年度不可用时长 &le; 52.5 分钟</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">信创国产化适配率</div>
+        <div class="kpi-val">100.0%</div>
+        <div class="kpi-note">麒麟 OS / 鲲鹏 / 达梦 DM8</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">安全合规审计结论</div>
+        <div class="kpi-val">全部通过</div>
+        <div class="kpi-note">零高危漏洞 · 零明文密钥</div>
+      </div>
+    </div>
+
+    <h1>第一章 总则、架构边界与合规声明</h1>
+
+    <h2>1.1 协议目的与交付范围</h2>
+    <p>
+      本协议及随附合规审计报告旨在明确星辰架构技术有限公司（以下简称“承建方”）在 2026 财年内面向委托方交付的企业级云原生文档渲染引擎、分布式政企数据中台及信创容灾体系的技术边界、财务预算执行口径、服务等级协议（SLA）以及最终验收与法务签署标准。
+    </p>
+    <p>
+      本报告采用<strong>混合纸张方向（Portrait / Landscape Mixed Orientation）</strong>自动排版生成：正文条款与最终签章页采用纵向 A4 版式，确保条文阅读连贯性与公章落点精准；附录 A 财务预算与 SLA 多维指标矩阵自动切换为横向 A4 宽表版式，确保全部 9 列业务数据无折行、无截断完整呈现。
+    </p>
+
+    <div class="clause-box">
+      <div class="clause-title">第一条 · 纯原生零外部依赖与信创架构承诺</div>
+      <p style="margin-bottom: 0;">
+        承建方承诺全部核心交付二进制及文档导出管线均基于内存安全语言构建，不依赖无头浏览器进程或外部公共 CDN 资源。所有数据库持久化层均严格规避特定商业数据库方言陷阱，确保在 MySQL 5.7/8.0 与达梦 DM8 之间实现零改动平滑迁移；所有缓存键均强制施加业务命名空间前缀与 TTL 过期收敛策略。
+      </p>
+    </div>
+
+    <h2>1.2 信息安全、防篡改与电子签章规范</h2>
+    <p>
+      为防范多页合同与审计报告在流转过程中的抽页、换页及内容篡改风险，本交付件在矢量 PDF 输出阶段同步施加三重防伪保护机制：其一，全页平铺斜向半透明动态防泄密水印；其二，沿全文档所有物理页面右边缘施加按像素无损等分切片的<strong>跨页骑缝章（Paging Seal）</strong>；其三，在终页签署栏右下角精准加盖带透明通道的法定红章（Official Stamp）。
+    </p>
+
+    <h1>第二章 分阶段交付里程碑与验收标准</h1>
+    <p>
+      项目按季度划分为四个强制验收里程碑节点。每一节点均需通过自动化回归测试套件、信创兼容基线扫描以及第三方安全审计复核后，方可触发对应比例的阶段款项结算。
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 11%;">阶段编号</th>
+          <th style="width: 24%;">里程碑名称</th>
+          <th style="width: 39%;">核心交付物与验收基线</th>
+          <th style="width: 12%;" class="num">结算权重</th>
+          <th style="width: 14%;" class="center">当前状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>M1-Q1</td>
+          <td>底座架构与信创适配</td>
+          <td>完成鲲鹏 ARM64 编译流水线、达梦 DM8 兼容层改造及核心微服务容器化基线。</td>
+          <td class="num">25.0%</td>
+          <td class="center status-pass">已验收</td>
+        </tr>
+        <tr>
+          <td>M2-Q2</td>
+          <td>矢量文档与报表引擎上线</td>
+          <td>交付纯 Rust 矢量 PDF 引擎，支持百万级报表分页、表头重复与 CJK 字体子集化。</td>
+          <td class="num">30.0%</td>
+          <td class="center status-pass">已验收</td>
+        </tr>
+        <tr>
+          <td>M3-Q3</td>
+          <td>双活容灾与安全合规审计</td>
+          <td>完成同城双活自动切换演练（RTO &le; 30s），通过等保三级渗透测试与代码审计。</td>
+          <td class="num">25.0%</td>
+          <td class="center status-pass">已验收</td>
+        </tr>
+        <tr>
+          <td>M4-Q4</td>
+          <td>年度决算与终验移交</td>
+          <td>交付全套运维手册、SLA 年度达成审计报告、源代码托管移交及终验签章归档。</td>
+          <td class="num">20.0%</td>
+          <td class="center status-review">待终审签章</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="clause-box">
+      <div class="clause-title">第二条 · 知识产权与保密条款</div>
+      <p style="margin-bottom: 0;">
+        凡涉及双方商业机密、拓扑结构、财务预算明细及审计底稿之全部文档，未经签发方书面许可，任何接收单位及个人不得向第三方披露、复制或用于本协议约定之外的用途。保密义务在本协议终止后五年内持续有效。
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 2: LANDSCAPE (WIDE FINANCIAL & SLA MATRIX) ==================== -->
+  <section data-orientation="landscape">
+    <div class="landscape-banner">
+      <h1 style="margin: 0; border-bottom: none; padding-bottom: 0;">附录 A：2026 年度全科目财务预算执行与 SLA 服务等级矩阵（横向宽表）</h1>
+      <span class="landscape-tag">AUTO LANDSCAPE A4 · 297mm &times; 210mm</span>
+    </div>
+    <p>
+      本附录自动切换至横向 A4 页面布局，完整展示 16 个交付子项的预算核定、实际结算、执行偏差、可用性 SLA、容灾 RTO/RPO 目标、违约扣减规则及最终审计结论。跨页时表头（<code>&lt;thead&gt;</code>）自动重复，确保每一页横向明细均可独立核验。
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 10%;">科目编号</th>
+          <th style="width: 18%;">交付模块与子系统</th>
+          <th style="width: 12%;">责任交付中心</th>
+          <th style="width: 11%;" class="num">核定预算 (¥)</th>
+          <th style="width: 11%;" class="num">实际决算 (¥)</th>
+          <th style="width: 8%;" class="num">执行率</th>
+          <th style="width: 9%;" class="center">SLA 可用性</th>
+          <th style="width: 12%;" class="center">RTO / RPO 目标</th>
+          <th style="width: 9%;" class="center">审计结论</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>FIN-2026-01</td>
+          <td>纯 Rust 矢量 PDF 渲染内核</td>
+          <td>核心引擎部</td>
+          <td class="num">1,680,000.00</td>
+          <td class="num">1,642,500.00</td>
+          <td class="num">97.8%</td>
+          <td class="center">99.99%</td>
+          <td class="center">&le; 15s / 0</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-02</td>
+          <td>信创达梦 DM8 数据持久化层</td>
+          <td>基础架构部</td>
+          <td class="num">1,420,000.00</td>
+          <td class="num">1,398,200.00</td>
+          <td class="num">98.5%</td>
+          <td class="center">99.99%</td>
+          <td class="center">&le; 30s / 0</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-03</td>
+          <td>分布式电子签章与骑缝章网关</td>
+          <td>安全合规部</td>
+          <td class="num">1,150,000.00</td>
+          <td class="num">1,115,000.00</td>
+          <td class="num">97.0%</td>
+          <td class="center">99.99%</td>
+          <td class="center">&le; 10s / 0</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-04</td>
+          <td>高并发异步任务队列与调度器</td>
+          <td>核心引擎部</td>
+          <td class="num">1,260,000.00</td>
+          <td class="num">1,231,400.00</td>
+          <td class="num">97.7%</td>
+          <td class="center">99.95%</td>
+          <td class="center">&le; 30s / 5s</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-05</td>
+          <td>政企单文件零外链前端工作台</td>
+          <td>交互工程部</td>
+          <td class="num">980,000.00</td>
+          <td class="num">945,600.00</td>
+          <td class="num">96.5%</td>
+          <td class="center">99.95%</td>
+          <td class="center">&le; 60s / 0</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-06</td>
+          <td>混合召回 RAG 与文档溯源引擎</td>
+          <td>数据智能部</td>
+          <td class="num">1,540,000.00</td>
+          <td class="num">1,512,000.00</td>
+          <td class="num">98.2%</td>
+          <td class="center">99.95%</td>
+          <td class="center">&le; 45s / 15s</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-07</td>
+          <td>同城双活容器集群与网关治理</td>
+          <td>云原生运维部</td>
+          <td class="num">1,890,000.00</td>
+          <td class="num">1,855,300.00</td>
+          <td class="num">98.2%</td>
+          <td class="center">99.99%</td>
+          <td class="center">&le; 20s / 0</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-08</td>
+          <td>零信任鉴权中心与国密 SM2/SM4</td>
+          <td>安全合规部</td>
+          <td class="num">1,120,000.00</td>
+          <td class="num">1,098,400.00</td>
+          <td class="num">98.1%</td>
+          <td class="center">99.99%</td>
+          <td class="center">&le; 15s / 0</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr class="subtotal">
+          <td colspan="3">第一阶段小计（核心底座与安全组件 · 8 项）</td>
+          <td class="num">11,040,000.00</td>
+          <td class="num">10,798,400.00</td>
+          <td class="num">97.8%</td>
+          <td class="center">99.98%</td>
+          <td class="center">全项达标</td>
+          <td class="center">复核通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-09</td>
+          <td>全链路可观测性与慢查询监控</td>
+          <td>云原生运维部</td>
+          <td class="num">860,000.00</td>
+          <td class="num">824,500.00</td>
+          <td class="num">95.9%</td>
+          <td class="center">99.95%</td>
+          <td class="center">&le; 60s / 30s</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-10</td>
+          <td>海量财务归档与对象存储冷备</td>
+          <td>基础架构部</td>
+          <td class="num">1,050,000.00</td>
+          <td class="num">1,018,900.00</td>
+          <td class="num">97.0%</td>
+          <td class="center">99.99%</td>
+          <td class="center">&le; 30s / 0</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-11</td>
+          <td>跨地域容灾演练与混沌工程</td>
+          <td>质量保障部</td>
+          <td class="num">740,000.00</td>
+          <td class="num">718,200.00</td>
+          <td class="num">97.1%</td>
+          <td class="center">99.95%</td>
+          <td class="center">&le; 30s / 5s</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-12</td>
+          <td>等保 2.0 三级渗透测试与整改</td>
+          <td>安全合规部</td>
+          <td class="num">690,000.00</td>
+          <td class="num">675,000.00</td>
+          <td class="num">97.8%</td>
+          <td class="center">100.0%</td>
+          <td class="center">合规基线</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-13</td>
+          <td>WebAssembly 浏览器端离线预览 SDK</td>
+          <td>核心引擎部</td>
+          <td class="num">920,000.00</td>
+          <td class="num">892,400.00</td>
+          <td class="num">97.0%</td>
+          <td class="center">99.95%</td>
+          <td class="center">纯端侧无状态</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-14</td>
+          <td>政企大客户驻场交付与定制集成</td>
+          <td>政企交付中心</td>
+          <td class="num">1,380,000.00</td>
+          <td class="num">1,341,600.00</td>
+          <td class="num">97.2%</td>
+          <td class="center">99.95%</td>
+          <td class="center">7&times;24 响应</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-15</td>
+          <td>技术文档标准化与运维知识库</td>
+          <td>政企交付中心</td>
+          <td class="num">520,000.00</td>
+          <td class="num">498,000.00</td>
+          <td class="num">95.8%</td>
+          <td class="center">99.90%</td>
+          <td class="center">季度同步</td>
+          <td class="center status-pass">审计通过</td>
+        </tr>
+        <tr>
+          <td>FIN-2026-16</td>
+          <td>年度架构审计与终验移交专项</td>
+          <td>财务审计部</td>
+          <td class="num">1,450,000.00</td>
+          <td class="num">1,412,000.00</td>
+          <td class="num">97.4%</td>
+          <td class="center">99.99%</td>
+          <td class="center">终验归档</td>
+          <td class="center status-review">待签章归档</td>
+        </tr>
+        <tr class="subtotal">
+          <td colspan="3">第二阶段小计（运维、演练、WASM 与终验 · 8 项）</td>
+          <td class="num">7,610,000.00</td>
+          <td class="num">7,380,600.00</td>
+          <td class="num">97.0%</td>
+          <td class="center">99.96%</td>
+          <td class="center">全项达标</td>
+          <td class="center">复核通过</td>
+        </tr>
+        <tr class="grand-total">
+          <td colspan="3">2026 年度总计（16 项全科目汇总 / GRAND TOTAL）</td>
+          <td class="num">18,650,000.00</td>
+          <td class="num">18,179,000.00</td>
+          <td class="num">97.5%</td>
+          <td class="center">99.99%</td>
+          <td class="center">年度零重大事故</td>
+          <td class="center">准予终验</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ==================== SECTION 3: PORTRAIT (CLOSING LEGAL & SIGNATURE BLOCK) ==================== -->
+  <section data-orientation="portrait">
+    <h1>第三章 法律效力、审计终审意见与双边签署页</h1>
+
+    <h2>3.1 法律效力与骑缝章防篡改声明</h2>
+    <p>
+      本协议及合规审计报告正本壹式肆份，委托方与承建方各执贰份，具有同等法律效力。本文件自双方法定代表人或授权代表签字并加盖公章（或经认可的法定电子印章）之日起正式生效；各物理页右缘所附跨页骑缝章为文件完整性之必要要件，任何单页替换或缺失均视为无效文本。
+    </p>
+
+    <div class="legal-notice">
+      <strong>合规归档提示：</strong>本终页已自动切回纵向 A4 标准签章版式。右下角「签发与承建方盖章区」已按 42mm &times; 42mm 国际公章规范预留净空区域，供 <code>--stamp examples/assets/official_seal.png --stamp-pages last</code> 精准落章，同时右侧边缘承接骑缝章最终切片。
+    </div>
+
+    <h2>3.2 内部三级复核签批记录</h2>
+    <table class="approval-table">
+      <thead>
+        <tr>
+          <th style="width: 22%;">复核节点</th>
+          <th style="width: 22%;">责任部门</th>
+          <th style="width: 18%;">复核人</th>
+          <th style="width: 18%;" class="center">复核日期</th>
+          <th style="width: 20%;" class="center">签批结论</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>架构与信创基线初审</td>
+          <td>核心架构委员会</td>
+          <td>林致远（首席架构师）</td>
+          <td class="center">2026-12-18</td>
+          <td class="center status-pass">同意通过</td>
+        </tr>
+        <tr>
+          <td>信息安全与合规复审</td>
+          <td>安全与风控审计部</td>
+          <td>陈明哲（合规总监）</td>
+          <td class="center">2026-12-22</td>
+          <td class="center status-pass">同意通过</td>
+        </tr>
+        <tr>
+          <td>财务决算与法务终审</td>
+          <td>财务法务联合审查组</td>
+          <td>周婉清（财务负责人）</td>
+          <td class="center">2026-12-26</td>
+          <td class="center status-pass">准予签发盖章</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="signature-section">
+      <div class="sig-card">
+        <div class="sig-role">甲方 / 委托验收方（签章）</div>
+        <div class="sig-line"><strong>单位名称：</strong>华东政企数字化运营中心</div>
+        <div class="sig-line"><strong>授权代表：</strong>_________________________</div>
+        <div class="sig-line"><strong>经办复核：</strong>_________________________</div>
+        <div class="sig-line"><strong>签署日期：</strong>2026 年 12 月 27 日</div>
+        <div class="sig-seal-placeholder">
+          （甲方合同专用章 / 验收专用章加盖处）
+        </div>
+      </div>
+
+      <div class="sig-card sig-card-primary">
+        <div class="sig-role">乙方 / 签发与承建方（盖章）</div>
+        <div class="sig-line"><strong>单位名称：</strong>星辰架构技术有限公司</div>
+        <div class="sig-line"><strong>法定代表人：</strong>沈墨白（授权签发）</div>
+        <div class="sig-line"><strong>报告编号：</strong>XC-2026-MSA-0892</div>
+        <div class="sig-line"><strong>签发日期：</strong>2026 年 12 月 27 日</div>
+        <div class="sig-seal-placeholder">
+          （此处为电子红章标准落点区域 · Official Seal Area）
+        </div>
+      </div>
+    </div>
+  </section>
+
+</body>
+</html>

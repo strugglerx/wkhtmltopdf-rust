@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wkrs WASM — In-Browser HTML to Vector PDF</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --surface: #1e293b;
+      --surface-hover: #273549;
+      --border: #2c3a4f;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-strong: #0ea5e9;
+      --accent-ink: #082f49;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #f8fafc;
+      white-space: nowrap;
+    }
+
+    .brand .subtitle {
+      color: var(--text-muted);
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .status-pill.ready .status-dot { background: var(--ok); }
+    .status-pill.busy .status-dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+    .status-pill.error .status-dot { background: var(--err); }
+    .status-pill.warn .status-dot { background: var(--warn); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    button, select, input[type="number"] {
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      outline: none;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: #3f526d;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent-strong);
+      border-color: #38bdf8;
+      color: #f0f9ff;
+      font-weight: 600;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #0284c7;
+    }
+
+    select, input[type="number"] {
+      padding: 5px 8px;
+    }
+
+    input[type="number"] {
+      width: 58px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Controls Strip */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      padding: 8px 16px;
+      background: #0b1220;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .control-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .control-group label {
+      white-space: nowrap;
+    }
+
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px dashed #475569;
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .file-label:hover {
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }
+
+    .file-label input[type="file"] {
+      display: none;
+    }
+
+    .font-chips {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #172554;
+      border: 1px solid #1e40af;
+      color: #bfdbfe;
+      font-size: 11px;
+      max-width: 220px;
+    }
+
+    .chip span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .chip button {
+      padding: 0 2px;
+      border: none;
+      background: transparent;
+      color: #93c5fd;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .chip button:hover {
+      color: #ffffff;
+      background: transparent;
+    }
+
+    /* Split Pane */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.05fr);
+      flex: 1;
+      min-height: 0;
+    }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .pane + .pane {
+      border-left: 1px solid var(--border);
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .metrics {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+    }
+
+    .metrics strong {
+      color: #f1f5f9;
+      font-weight: 600;
+    }
+
+    .notice {
+      padding: 7px 14px;
+      font-size: 12px;
+      background: rgba(251, 191, 36, 0.08);
+      border-bottom: 1px solid rgba(251, 191, 36, 0.25);
+      color: #fde68a;
+      flex-shrink: 0;
+    }
+
+    .notice.error {
+      background: rgba(248, 113, 113, 0.1);
+      border-bottom-color: rgba(248, 113, 113, 0.35);
+      color: #fecaca;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .hidden { display: none !important; }
+
+    textarea#html-editor {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      margin: 0;
+      padding: 14px;
+      border: none;
+      outline: none;
+      resize: none;
+      background: #0b1120;
+      color: #e2e8f0;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      tab-size: 2;
+    }
+
+    .preview-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: #1e293b;
+    }
+
+    iframe#pdf-frame {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #ffffff;
+    }
+
+    .empty-state {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--text-muted);
+      background: radial-gradient(circle at 50% 40%, #1e293b 0%, #0f172a 100%);
+    }
+
+    .empty-state h2 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #f1f5f9;
+    }
+
+    .empty-state p {
+      margin: 0;
+      max-width: 380px;
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+
+    .empty-state code {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(148, 163, 184, 0.14);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #bae6fd;
+    }
+
+    @media (max-width: 860px) {
+      html, body { overflow: auto; }
+      .app { height: auto; min-height: 100vh; }
+      .workspace { grid-template-columns: 1fr; }
+      .pane + .pane { border-left: none; border-top: 1px solid var(--border); }
+      textarea#html-editor { min-height: 360px; }
+      .preview-wrap { min-height: 480px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">WK</div>
+        <h1>wkrs WASM Playground</h1>
+        <span class="subtitle">Pure Rust + WebAssembly HTML &rarr; Vector PDF (Web Worker)</span>
+      </div>
+      <div class="topbar-actions">
+        <div id="status-pill" class="status-pill">
+          <span class="status-dot"></span>
+          <span id="status-text">Initializing WASM…</span>
+        </div>
+        <button id="render-btn" class="primary" type="button" title="Ctrl+Enter / Cmd+Enter">
+          Render PDF in Browser
+        </button>
+        <button id="download-btn" type="button" disabled>
+          Download PDF
+        </button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="control-group">
+        <label for="preset-select">Sample</label>
+        <select id="preset-select">
+          <option value="en-report">Executive Summary (EN)</option>
+          <option value="zh-report">中文合同 / 技术报告 (ZH)</option>
+          <option value="invoice">Invoice Table (EN)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="page-size">Page</label>
+        <select id="page-size">
+          <option value="a4" selected>A4</option>
+          <option value="letter">Letter</option>
+          <option value="a3">A3</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="orientation">Orientation</label>
+        <select id="orientation">
+          <option value="portrait" selected>Portrait</option>
+          <option value="landscape">Landscape</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="margin-mm">Margin (mm)</label>
+        <input id="margin-mm" type="number" min="0" max="50" step="1" value="15">
+      </div>
+
+      <div class="control-group">
+        <label class="file-label" title="Browser sandboxes cannot read OS system fonts. Pick one or more local .ttf / .otf / .ttc fonts.">
+          <span>+ Load Font (.ttf / .otf / .ttc)</span>
+          <input id="font-input" type="file" accept=".ttf,.otf,.ttc,.otc" multiple>
+        </label>
+        <div id="font-chips" class="font-chips"></div>
+      </div>
+    </div>
+
+    <main class="workspace">
+      <section class="pane">
+        <div class="pane-header">
+          <span>HTML Source</span>
+          <span class="metrics">Shortcut: <strong>Cmd/Ctrl + Enter</strong></span>
+        </div>
+        <div id="font-notice" class="notice">
+          Loading built-in SIL OFL 1.1 CJK font (<code>Noto Sans SC</code> subset) for instant Chinese &amp; English rendering… You can also load additional local <code>.ttf</code> / <code>.otf</code> / <code>.ttc</code> fonts anytime.
+        </div>
+        <textarea id="html-editor" spellcheck="false" aria-label="HTML source editor"></textarea>
+      </section>
+
+      <section class="pane">
+        <div class="pane-header">
+          <span>PDF Preview</span>
+          <span class="metrics">
+            <span id="latency-metric">Latency: <strong>—</strong></span>
+            <span id="size-metric">Size: <strong>—</strong></span>
+          </span>
+        </div>
+        <div id="error-banner" class="notice error hidden"></div>
+        <div class="preview-wrap">
+          <iframe id="pdf-frame" class="hidden" title="Rendered PDF preview"></iframe>
+          <div id="empty-state" class="empty-state">
+            <h2>Ready to render vector PDF locally</h2>
+            <p>
+              HTML layout and PDF serialization run entirely inside your browser via a Web Worker.
+              Click <strong>Render PDF in Browser</strong> to generate a preview.
+              No server upload is performed.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const PRESETS = {
+        'en-report': `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Quarterly Architecture Brief</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      color: #0f172a;
+      font-size: 10.5pt;
+      line-height: 1.5;
+      margin: 0;
+    }
+    .hero {
+      padding: 18pt 20pt;
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 6pt;
+      margin-bottom: 16pt;
+    }
+    .hero h1 {
+      margin: 0 0 4pt;
+      font-size: 20pt;
+      letter-spacing: -0.01em;
+    }
+    .hero p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 10pt;
+    }
+    .kpi-grid {
+      display: flex;
+      gap: 10pt;
+      margin-bottom: 16pt;
+    }
+    .kpi {
+      flex: 1;
+      padding: 10pt 12pt;
+      border: 1pt solid #cbd5e1;
+      border-radius: 5pt;
+      background: #f8fafc;
+    }
+    .kpi .label {
+      font-size: 8.5pt;
+      color: #64748b;
+      text-transform: uppercase;
+    }
+    .kpi .value {
+      font-size: 16pt;
+      font-weight: 700;
+      color: #0369a1;
+      margin-top: 2pt;
+    }
+    h2 {
+      font-size: 13pt;
+      color: #0f172a;
+      border-bottom: 1.5pt solid #0284c7;
+      padding-bottom: 3pt;
+      margin: 14pt 0 8pt;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8pt;
+      font-size: 9.5pt;
+    }
+    th, td {
+      border: 0.75pt solid #cbd5e1;
+      padding: 6pt 8pt;
+      text-align: left;
+    }
+    th {
+      background: #e2e8f0;
+      font-weight: 700;
+    }
+    .num { text-align: right; }
+    .note {
+      margin-top: 14pt;
+      padding: 9pt 12pt;
+      border-left: 3pt solid #0ea5e9;
+      background: #f0f9ff;
+      color: #0c4a6e;
+      font-size: 9.5pt;
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <h1>wkrs In-Browser Vector PDF</h1>
+    <p>Zero-server HTML/CSS layout powered by Blitz + Parley + Krilla compiled to WebAssembly</p>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="label">Runtime</div>
+      <div class="value">WASM32</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Execution</div>
+      <div class="value">Web Worker</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Output</div>
+      <div class="value">Vector PDF</div>
+    </div>
+  </div>
+
+  <h2>Benchmark Summary</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Module</th>
+        <th>Crate</th>
+        <th>Role</th>
+        <th class="num">WASM Ready</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>DOM &amp; CSS</td>
+        <td>blitz-dom / stylo</td>
+        <td>Style cascade &amp; box tree</td>
+        <td class="num">Yes</td>
+      </tr>
+      <tr>
+        <td>Text Shaping</td>
+        <td>parley / harfrust</td>
+        <td>BiDi, CJK &amp; glyph runs</td>
+        <td class="num">Yes</td>
+      </tr>
+      <tr>
+        <td>PDF Writer</td>
+        <td>krilla</td>
+        <td>Font subsetting &amp; vector streams</td>
+        <td class="num">Yes</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    All text in this document is stored as selectable vector glyphs with ToUnicode CMaps — zoom to 800% with zero pixelation.
+  </div>
+</body>
+</html>`,
+
+        'zh-report': `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>浏览器端矢量 PDF 渲染报告</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      color: #1e293b;
+      font-size: 10.5pt;
+      line-height: 1.6;
+      margin: 0;
+    }
+    .header {
+      border-bottom: 2pt solid #b91c1c;
+      padding-bottom: 10pt;
+      margin-bottom: 14pt;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 18pt;
+      color: #991b1b;
+    }
+    .header .meta {
+      margin-top: 4pt;
+      font-size: 9pt;
+      color: #64748b;
+    }
+    h2 {
+      font-size: 12.5pt;
+      color: #0f172a;
+      margin: 14pt 0 6pt;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8pt 0 12pt;
+      font-size: 9.5pt;
+    }
+    th, td {
+      border: 0.75pt solid #cbd5e1;
+      padding: 6pt 8pt;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+      font-weight: 700;
+    }
+    .summary-box {
+      padding: 10pt 12pt;
+      border: 1pt solid #fca5a5;
+      background: #fef2f2;
+      border-radius: 4pt;
+      font-size: 9.5pt;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>纯前端矢量 PDF 生成演示报告</h1>
+    <div class="meta">引擎：wkhtmltopdf-rust (WASM) ｜ 场景：政企内网离线报表 / 合同预览</div>
+  </div>
+
+  <h2>一、方案核心优势</h2>
+  <p>
+    本报告完全在浏览器 Web Worker 沙盒内通过 WebAssembly 生成，无需任何后端渲染集群，
+    不向外部网络上传敏感业务数据，输出为可检索、可复制、无限放大不失真的矢量 PDF 文件。
+  </p>
+
+  <h2>二、关键能力清单</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>能力项</th>
+        <th>实现方式</th>
+        <th>适用场景</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>中文排版与断行</td>
+        <td>Parley + Skrifa + 用户本地字体文件</td>
+        <td>合同、公文、财务报表</td>
+      </tr>
+      <tr>
+        <td>表格与布局引擎</td>
+        <td>Stylo + Taffy (Flex / Grid / Table)</td>
+        <td>SLA 指标表、多栏账单</td>
+      </tr>
+      <tr>
+        <td>离线单机运行</td>
+        <td>零外部 CDN、纯本地 WASM 模块</td>
+        <td>涉密内网、信创终端</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="summary-box">
+    <strong>提示：</strong>由于浏览器安全沙盒禁止网页直接读取操作系统字体，
+    渲染中文时请先通过上方 <em>Load Font</em> 按钮选择本地中文字体文件（如 NotoSansCJK / PingFang / 微软雅黑）。
+  </div>
+</body>
+</html>`,
+
+        'invoice': `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Invoice #2026-0419</title>
+  <style>
+    body { font-family: sans-serif; color: #111827; font-size: 10pt; line-height: 1.45; margin: 0; }
+    .row { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18pt; }
+    h1 { margin: 0; font-size: 20pt; color: #1d4ed8; }
+    .muted { color: #6b7280; font-size: 9pt; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10pt; }
+    th, td { border-bottom: 0.75pt solid #d1d5db; padding: 7pt 6pt; text-align: left; }
+    th { background: #f3f4f6; font-size: 9pt; text-transform: uppercase; color: #374151; }
+    .right { text-align: right; }
+    .total-row td { border-bottom: none; border-top: 1.5pt solid #111827; font-weight: 700; font-size: 11pt; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <div>
+      <h1>INVOICE</h1>
+      <div class="muted">No. INV-2026-0419 &middot; Issued Dec 27, 2026</div>
+    </div>
+    <div class="right">
+      <strong>wkrs Cloud Systems</strong><br>
+      <span class="muted">billing@example.invalid</span>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Description</th>
+        <th class="right">Qty</th>
+        <th class="right">Unit Price</th>
+        <th class="right">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Vector PDF Engine License (Browser WASM)</td>
+        <td class="right">1</td>
+        <td class="right">$1,200.00</td>
+        <td class="right">$1,200.00</td>
+      </tr>
+      <tr>
+        <td>Custom CJK Font Subsetting Support</td>
+        <td class="right">2</td>
+        <td class="right">$350.00</td>
+        <td class="right">$700.00</td>
+      </tr>
+      <tr>
+        <td>Enterprise SLA &amp; Deployment Kit</td>
+        <td class="right">1</td>
+        <td class="right">$500.00</td>
+        <td class="right">$500.00</td>
+      </tr>
+      <tr class="total-row">
+        <td colspan="3" class="right">Total Due</td>
+        <td class="right">$2,400.00</td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>`,
+      };
+
+      const statusPill = document.getElementById('status-pill');
+      const statusText = document.getElementById('status-text');
+      const presetSelect = document.getElementById('preset-select');
+      const pageSizeSelect = document.getElementById('page-size');
+      const orientationSelect = document.getElementById('orientation');
+      const marginInput = document.getElementById('margin-mm');
+      const fontInput = document.getElementById('font-input');
+      const fontChips = document.getElementById('font-chips');
+      const fontNotice = document.getElementById('font-notice');
+      const htmlEditor = document.getElementById('html-editor');
+      const renderBtn = document.getElementById('render-btn');
+      const downloadBtn = document.getElementById('download-btn');
+      const latencyMetric = document.getElementById('latency-metric');
+      const sizeMetric = document.getElementById('size-metric');
+      const errorBanner = document.getElementById('error-banner');
+      const pdfFrame = document.getElementById('pdf-frame');
+      const emptyState = document.getElementById('empty-state');
+
+      /** @type {Array<{ id: number, name: string, size: number, bytes: Uint8Array }>} */
+      const loadedFonts = [];
+      let nextFontId = 1;
+      let nextReqId = 1;
+      let activePdfUrl = null;
+      let lastPdfBytes = null;
+      let isRendering = false;
+      let worker = null;
+
+      function setStatus(state, text) {
+        statusPill.className = 'status-pill ' + state;
+        statusText.textContent = text;
+      }
+
+      function showError(message) {
+        errorBanner.textContent = message;
+        errorBanner.classList.remove('hidden');
+      }
+
+      function clearError() {
+        errorBanner.textContent = '';
+        errorBanner.classList.add('hidden');
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+      }
+
+      function renderFontChips() {
+        fontChips.innerHTML = '';
+        for (const font of loadedFonts) {
+          const chip = document.createElement('span');
+          chip.className = 'chip';
+          const label = document.createElement('span');
+          label.textContent = `${font.name} (${formatBytes(font.size)})`;
+          label.title = font.name;
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.textContent = '×';
+          removeBtn.title = 'Remove font';
+          removeBtn.addEventListener('click', () => {
+            const idx = loadedFonts.findIndex((f) => f.id === font.id);
+            if (idx !== -1) loadedFonts.splice(idx, 1);
+            renderFontChips();
+          });
+          chip.appendChild(label);
+          chip.appendChild(removeBtn);
+          fontChips.appendChild(chip);
+        }
+        fontNotice.classList.toggle('hidden', loadedFonts.length > 0);
+      }
+
+      function initWorker() {
+        try {
+          worker = new Worker('./worker.js', { type: 'module' });
+        } catch (err) {
+          setStatus('error', 'Worker failed');
+          showError(
+            'Could not start ES module Web Worker.\n' +
+            'Serve this folder over HTTP (e.g. `python3 -m http.server 8080`) rather than file://.\n' +
+            (err instanceof Error ? err.message : String(err))
+          );
+          renderBtn.disabled = true;
+          return;
+        }
+
+        worker.addEventListener('message', (event) => {
+          const msg = event.data || {};
+          if (msg.type === 'ready') {
+            setStatus('ready', `WASM Ready (${msg.initMs} ms)`);
+            return;
+          }
+
+          if (msg.type === 'rendered') {
+            isRendering = false;
+            renderBtn.disabled = false;
+            clearError();
+
+            const pdfBytes = msg.pdfBytes instanceof Uint8Array
+              ? msg.pdfBytes
+              : new Uint8Array(msg.pdfBytes);
+            lastPdfBytes = pdfBytes;
+
+            if (activePdfUrl) {
+              URL.revokeObjectURL(activePdfUrl);
+            }
+            activePdfUrl = URL.createObjectURL(
+              new Blob([pdfBytes], { type: 'application/pdf' })
+            );
+            pdfFrame.src = activePdfUrl;
+            pdfFrame.classList.remove('hidden');
+            emptyState.classList.add('hidden');
+            downloadBtn.disabled = false;
+
+            latencyMetric.innerHTML = `Latency: <strong>${msg.renderMs} ms</strong>`;
+            sizeMetric.innerHTML = `Size: <strong>${formatBytes(msg.byteLength)}</strong>`;
+            setStatus('ready', `Rendered in ${msg.renderMs} ms`);
+            return;
+          }
+
+          if (msg.type === 'error') {
+            isRendering = false;
+            renderBtn.disabled = false;
+            setStatus('error', msg.stage === 'init' ? 'WASM not built' : 'Render error');
+            const hint = msg.stage === 'init'
+              ? '\n\nBuild the WASM package first:\n  wasm-pack build crates/wkrs-wasm --target web\nThen serve the repository root with:\n  python3 -m http.server 8080'
+              : '';
+            showError(`[${msg.stage || 'worker'}] ${msg.error}${hint}`);
+          }
+        });
+
+        worker.addEventListener('error', (event) => {
+          isRendering = false;
+          renderBtn.disabled = false;
+          setStatus('error', 'Worker load error');
+          showError(
+            'Failed to load worker or ../../crates/wkrs-wasm/pkg/wkrs_wasm.js.\n' +
+            'Run `wasm-pack build crates/wkrs-wasm --target web` from the repo root and serve over HTTP.\n' +
+            (event.message || '')
+          );
+        });
+
+        worker.postMessage({ id: nextReqId++, type: 'init' });
+      }
+
+      function triggerRender() {
+        if (!worker || isRendering) return;
+        isRendering = true;
+        renderBtn.disabled = true;
+        clearError();
+        setStatus('busy', 'Rendering PDF…');
+
+        const marginMm = Number.isFinite(Number(marginInput.value))
+          ? Math.max(0, Number(marginInput.value))
+          : 15;
+
+        const options = {
+          page_size: pageSizeSelect.value,
+          orientation: orientationSelect.value,
+          margin_top: marginMm,
+          margin_right: marginMm,
+          margin_bottom: marginMm,
+          margin_left: marginMm,
+        };
+
+        // Structured-clone (not transfer) fontBytes so loaded fonts remain reusable across renders.
+        worker.postMessage({
+          id: nextReqId++,
+          type: 'render',
+          html: htmlEditor.value,
+          fontBytes: loadedFonts.map((f) => f.bytes),
+          options,
+        });
+      }
+
+      presetSelect.addEventListener('change', () => {
+        const key = presetSelect.value;
+        if (PRESETS[key]) {
+          htmlEditor.value = PRESETS[key];
+        }
+      });
+
+      fontInput.addEventListener('change', async (event) => {
+        const files = Array.from(event.target.files || []);
+        for (const file of files) {
+          const buffer = await file.arrayBuffer();
+          loadedFonts.push({
+            id: nextFontId++,
+            name: file.name,
+            size: buffer.byteLength,
+            bytes: new Uint8Array(buffer),
+          });
+        }
+        fontInput.value = '';
+        renderFontChips();
+      });
+
+      renderBtn.addEventListener('click', triggerRender);
+
+      downloadBtn.addEventListener('click', () => {
+        if (!activePdfUrl && !lastPdfBytes) return;
+        const link = document.createElement('a');
+        link.href = activePdfUrl;
+        link.download = 'wkrs-browser-preview.pdf';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      });
+
+      window.addEventListener('keydown', (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+          event.preventDefault();
+          triggerRender();
+        }
+      });
+
+      window.addEventListener('beforeunload', () => {
+        if (activePdfUrl) URL.revokeObjectURL(activePdfUrl);
+        if (worker) worker.terminate();
+      });
+
+      async function preloadBuiltinFont() {
+        const BUILTIN_FONT_URL = './fonts/noto-sans-sc-subset.ttf';
+        try {
+          const resp = await fetch(BUILTIN_FONT_URL);
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          const buffer = await resp.arrayBuffer();
+          loadedFonts.unshift({
+            id: nextFontId++,
+            name: 'Built-in CJK (OFL)',
+            size: buffer.byteLength,
+            bytes: new Uint8Array(buffer),
+          });
+          renderFontChips();
+        } catch (err) {
+          fontNotice.innerHTML =
+            'Built-in CJK font not found (<code>' + BUILTIN_FONT_URL + '</code>). ' +
+            'Load a local <code>.ttf</code> / <code>.otf</code> / <code>.ttc</code> font for crisp text &amp; CJK rendering.';
+          fontNotice.classList.remove('hidden');
+          console.warn('Could not preload built-in OFL CJK font:', err);
+        }
+      }
+
+      htmlEditor.value = PRESETS['en-report'];
+      renderFontChips();
+      preloadBuiltinFont();
+      initWorker();
+    })();
+  </script>
+</body>
+</html>

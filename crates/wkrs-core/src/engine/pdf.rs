@@ -1,0 +1,525 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::{anyhow, Context, Result};
+use krilla::color::rgb;
+use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
+use krilla::image::Image as KrillaImage;
+use krilla::num::NormalizedF32;
+use krilla::outline::Outline;
+use krilla::page::PageSettings;
+use krilla::paint::{Fill, FillRule, Stroke};
+use krilla::surface::Surface;
+use krilla::text::{GlyphId, KrillaGlyph};
+use krilla::{Data, Document};
+use tracing::warn;
+
+use crate::engine::fonts::KrillaFontCache;
+use crate::engine::images::compute_image_draw_rect;
+use crate::engine::overlay::{paint_paging_seal, paint_stamp, paint_watermark};
+use crate::engine::{
+    ChromeBand, ComposedPage, DisplayItem, DocumentOverlays, ImageFormat, PaginatedDocument,
+    RenderOptions, Rgba, ShapedGlyph,
+};
+
+/// Cubic Bezier control point constant for quarter-circle rounded rectangle arcs.
+const KAPPA: f32 = 0.552_284_8;
+
+fn to_krilla_glyph(g: &ShapedGlyph, font_size_pt: f32) -> KrillaGlyph {
+    let inv_size = if font_size_pt > 0.001 {
+        1.0 / font_size_pt
+    } else {
+        0.0
+    };
+    KrillaGlyph::new(
+        GlyphId::new(g.id),
+        g.x_advance * inv_size,
+        g.x_offset * inv_size,
+        -g.y_offset * inv_size,
+        0.0,
+        g.text_range.clone(),
+        None,
+    )
+}
+
+/// Pure Krilla vector PDF backend for a single [`PaginatedDocument`].
+pub fn render_to_pdf(paginated: &PaginatedDocument, options: &RenderOptions) -> Result<Vec<u8>> {
+    let pages: Vec<ComposedPage> = paginated
+        .pages
+        .iter()
+        .map(|slice| ComposedPage {
+            items: paginated.items.clone(),
+            slice: slice.clone(),
+            options: options.clone(),
+            header: None,
+            footer: None,
+            allow_overlays: true,
+        })
+        .collect();
+    render_document_to_pdf(&pages, None, &DocumentOverlays::default())
+}
+
+/// Renders an assembled multi-segment document (`Cover` + `TOC` + `Body` + `Back Cover`,
+/// each with optional running headers/footers, repeated table headers, and enterprise overlays)
+/// into ONE `krilla::Document` with a shared font cache and optional PDF Outline bookmarks.
+pub fn render_document_to_pdf(
+    pages: &[ComposedPage],
+    outline: Option<Outline>,
+    overlays: &DocumentOverlays,
+) -> Result<Vec<u8>> {
+    let mut pdf = Document::new();
+    let mut font_cache = KrillaFontCache::new();
+    let mut image_cache: HashMap<(usize, usize), Option<KrillaImage>> = HashMap::new();
+
+    let overlay_total_pages = pages.iter().filter(|p| p.allow_overlays).count();
+    let mut overlay_page_idx: usize = 0;
+
+    for composed in pages {
+        let (page_w, page_h) = composed.options.page_dimensions_pt();
+        let content_w = composed.options.content_width_pt();
+        let margin_left = composed.options.margins.left_pt;
+        let margin_top = composed.options.margins.top_pt;
+
+        let settings = PageSettings::from_wh(page_w, page_h)
+            .ok_or_else(|| anyhow!("invalid PDF page dimensions: {page_w}x{page_h}"))?;
+
+        let mut page = pdf.start_page_with(settings);
+        let mut surface = page.surface();
+
+        // 1. Optional repeated `<thead>` band at top of table continuation page.
+        let mut body_offset_y = 0.0_f32;
+        if let Some(ref rh) = composed.slice.repeated_header {
+            let rh_h = rh.height();
+            if rh_h > 0.5 {
+                paint_clipped_band(
+                    &mut surface,
+                    &mut font_cache,
+                    &mut image_cache,
+                    &rh.items,
+                    margin_left,
+                    margin_top,
+                    content_w,
+                    rh_h,
+                    rh.header_top,
+                    rh.header_bottom,
+                );
+                body_offset_y = rh_h;
+            }
+        }
+
+        // 2. Main body slice.
+        let slice_h = (composed.slice.end_y - composed.slice.start_y).max(1.0);
+        paint_clipped_band(
+            &mut surface,
+            &mut font_cache,
+            &mut image_cache,
+            &composed.items,
+            margin_left,
+            margin_top + body_offset_y,
+            content_w,
+            slice_h,
+            composed.slice.start_y,
+            composed.slice.end_y,
+        );
+
+        // 3. Optional running header band inside top margin.
+        if let Some(ref header) = composed.header {
+            paint_chrome_band(&mut surface, &mut font_cache, &mut image_cache, header);
+        }
+
+        // 4. Optional running footer band inside bottom margin.
+        if let Some(ref footer) = composed.footer {
+            paint_chrome_band(&mut surface, &mut font_cache, &mut image_cache, footer);
+        }
+
+        // 5. Optional enterprise overlays (watermark, official stamp, cross-page paging seal).
+        if composed.allow_overlays {
+            if let (Some(wm), Some(font)) = (&overlays.watermark, &overlays.watermark_font) {
+                paint_watermark(&mut surface, page_w, page_h, font, wm);
+            }
+            if let Some(stamp) = &overlays.stamp {
+                paint_stamp(
+                    &mut surface,
+                    page_w,
+                    page_h,
+                    overlay_page_idx + 1,
+                    overlay_total_pages,
+                    stamp,
+                )?;
+            }
+            if let Some(seal) = &overlays.paging_seal {
+                paint_paging_seal(
+                    &mut surface,
+                    page_w,
+                    page_h,
+                    overlay_page_idx,
+                    overlay_total_pages,
+                    seal,
+                )?;
+            }
+            overlay_page_idx += 1;
+        }
+
+        surface.finish();
+        page.finish();
+    }
+
+    if let Some(outline) = outline {
+        pdf.set_outline(outline);
+    }
+
+    pdf.finish()
+        .map_err(|err| anyhow!("krilla failed to finalize PDF document: {err:?}"))
+        .context("PDF serialization error")
+}
+
+fn paint_chrome_band(
+    surface: &mut Surface,
+    font_cache: &mut KrillaFontCache,
+    image_cache: &mut HashMap<(usize, usize), Option<KrillaImage>>,
+    band: &ChromeBand,
+) {
+    paint_clipped_band(
+        surface,
+        font_cache,
+        image_cache,
+        &band.items,
+        band.x,
+        band.y,
+        band.w,
+        band.h,
+        0.0,
+        band.h + 1.0,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_clipped_band(
+    surface: &mut Surface,
+    font_cache: &mut KrillaFontCache,
+    image_cache: &mut HashMap<(usize, usize), Option<KrillaImage>>,
+    items: &[DisplayItem],
+    dest_x: f32,
+    dest_y: f32,
+    clip_w: f32,
+    clip_h: f32,
+    src_start_y: f32,
+    src_end_y: f32,
+) {
+    let mut clipped = false;
+    if let Some(clip_rect) = Rect::from_xywh(dest_x, dest_y, clip_w, clip_h) {
+        let mut pb = PathBuilder::new();
+        pb.push_rect(clip_rect);
+        if let Some(clip_path) = pb.finish() {
+            surface.push_clip_path(&clip_path, &FillRule::NonZero);
+            clipped = true;
+        }
+    }
+
+    let translate = Transform::from_translate(dest_x, dest_y - src_start_y);
+    surface.push_transform(&translate);
+
+    for item in items {
+        match item {
+            DisplayItem::FillRect {
+                x,
+                y,
+                w,
+                h,
+                radii,
+                color,
+            } => {
+                if *y + *h <= src_start_y || *y >= src_end_y {
+                    continue;
+                }
+                draw_filled_rect(surface, *x, *y, *w, *h, *radii, *color);
+            }
+            DisplayItem::Border {
+                x,
+                y,
+                w,
+                h,
+                widths,
+                radii,
+                colors,
+            } => {
+                if *y + *h <= src_start_y || *y >= src_end_y {
+                    continue;
+                }
+                draw_borders(surface, *x, *y, *w, *h, *widths, *radii, *colors);
+            }
+            DisplayItem::GlyphRun {
+                x,
+                y_baseline,
+                line_top,
+                font,
+                font_size,
+                color,
+                text,
+                glyphs,
+                ..
+            } => {
+                if *line_top < src_start_y - 0.5 || *line_top >= src_end_y - 0.5 {
+                    continue;
+                }
+                if !color.is_visible() {
+                    continue;
+                }
+
+                let Some(krilla_font) = font_cache.get_or_load(font) else {
+                    continue;
+                };
+
+                let krilla_glyphs: Vec<KrillaGlyph> = glyphs
+                    .iter()
+                    .map(|g| to_krilla_glyph(g, *font_size))
+                    .collect();
+
+                surface.set_stroke(None);
+                surface.set_fill(Some(rgba_to_fill(*color)));
+                surface.draw_glyphs(
+                    Point::from_xy(*x, *y_baseline),
+                    &krilla_glyphs,
+                    krilla_font,
+                    text,
+                    *font_size,
+                    false,
+                );
+            }
+            DisplayItem::Image {
+                x,
+                y,
+                w,
+                h,
+                radii,
+                data,
+                format,
+                intrinsic_size,
+                object_fit,
+            } => {
+                if *y + *h <= src_start_y || *y >= src_end_y {
+                    continue;
+                }
+                let Some(krilla_img) = get_or_load_image(image_cache, data, *format) else {
+                    continue;
+                };
+
+                let (iw, ih) = *intrinsic_size;
+                let (draw_x, draw_y, draw_w, draw_h) = compute_image_draw_rect(
+                    *x,
+                    *y,
+                    *w,
+                    *h,
+                    iw as f32 * 0.75,
+                    ih as f32 * 0.75,
+                    *object_fit,
+                );
+                let Some(draw_size) = Size::from_wh(draw_w, draw_h) else {
+                    continue;
+                };
+
+                // Always clip to the outer CSS content box (preserving border-radius corners).
+                let mut img_clipped = false;
+                if let Some(clip_path) = build_rect_path(*x, *y, *w, *h, *radii) {
+                    surface.push_clip_path(&clip_path, &FillRule::NonZero);
+                    img_clipped = true;
+                }
+
+                surface.push_transform(&Transform::from_translate(draw_x, draw_y));
+                surface.draw_image(krilla_img, draw_size);
+                surface.pop();
+
+                if img_clipped {
+                    surface.pop();
+                }
+            }
+        }
+    }
+
+    surface.pop(); // transform
+    if clipped {
+        surface.pop(); // clip path
+    }
+}
+
+fn get_or_load_image(
+    cache: &mut HashMap<(usize, usize), Option<KrillaImage>>,
+    data: &Arc<Vec<u8>>,
+    format: ImageFormat,
+) -> Option<KrillaImage> {
+    let key = (Arc::as_ptr(data) as usize, data.len());
+    if let Some(cached) = cache.get(&key) {
+        return cached.clone();
+    }
+    let krilla_data = Data::from(Arc::clone(data));
+    let decoded = match format {
+        ImageFormat::Png => KrillaImage::from_png(krilla_data, true),
+        ImageFormat::Jpeg => KrillaImage::from_jpeg(krilla_data, true),
+    };
+    let image = match decoded {
+        Ok(img) => Some(img),
+        Err(err) => {
+            warn!(error = %err, ?format, "krilla failed to decode raster image");
+            None
+        }
+    };
+    cache.insert(key, image.clone());
+    image
+}
+
+fn draw_filled_rect(
+    surface: &mut Surface,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radii: [f32; 4],
+    color: Rgba,
+) {
+    if !color.is_visible() || w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let Some(path) = build_rect_path(x, y, w, h, radii) else {
+        return;
+    };
+    surface.set_stroke(None);
+    surface.set_fill(Some(rgba_to_fill(color)));
+    surface.draw_path(&path);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_borders(
+    surface: &mut Surface,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    widths: [f32; 4],
+    radii: [f32; 4],
+    colors: [Rgba; 4],
+) {
+    let [top_w, right_w, bottom_w, left_w] = widths;
+    let [top_c, right_c, bottom_c, left_c] = colors;
+
+    let uniform_width = (top_w - right_w).abs() < 0.05
+        && (top_w - bottom_w).abs() < 0.05
+        && (top_w - left_w).abs() < 0.05
+        && top_w > 0.01;
+    let uniform_color = top_c == right_c && top_c == bottom_c && top_c == left_c;
+    let has_radius = radii.iter().any(|&r| r > 0.1);
+
+    if uniform_width && uniform_color && has_radius {
+        if !top_c.is_visible() {
+            return;
+        }
+        let inset = top_w * 0.5;
+        let inner_w = (w - top_w).max(0.0);
+        let inner_h = (h - top_w).max(0.0);
+        let inner_radii = radii.map(|r| (r - inset).max(0.0));
+        if let Some(path) = build_rect_path(x + inset, y + inset, inner_w, inner_h, inner_radii) {
+            surface.set_fill(None);
+            surface.set_stroke(Some(Stroke {
+                paint: rgb::Color::new(top_c.r, top_c.g, top_c.b).into(),
+                width: top_w,
+                opacity: NormalizedF32::new(top_c.a).unwrap_or(NormalizedF32::ONE),
+                ..Default::default()
+            }));
+            surface.draw_path(&path);
+        }
+        return;
+    }
+
+    if top_w > 0.01 {
+        draw_filled_rect(surface, x, y, w, top_w, [0.0; 4], top_c);
+    }
+    if right_w > 0.01 {
+        draw_filled_rect(surface, x + w - right_w, y, right_w, h, [0.0; 4], right_c);
+    }
+    if bottom_w > 0.01 {
+        draw_filled_rect(surface, x, y + h - bottom_w, w, bottom_w, [0.0; 4], bottom_c);
+    }
+    if left_w > 0.01 {
+        draw_filled_rect(surface, x, y, left_w, h, [0.0; 4], left_c);
+    }
+}
+
+fn build_rect_path(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radii: [f32; 4],
+) -> Option<krilla::geom::Path> {
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+
+    let max_r = (w * 0.5).min(h * 0.5);
+    let [tl, tr, br, bl] = radii.map(|r| r.clamp(0.0, max_r));
+
+    let mut pb = PathBuilder::new();
+    if tl <= 0.1 && tr <= 0.1 && br <= 0.1 && bl <= 0.1 {
+        let rect = Rect::from_xywh(x, y, w, h)?;
+        pb.push_rect(rect);
+        return pb.finish();
+    }
+
+    let x2 = x + w;
+    let y2 = y + h;
+
+    pb.move_to(x + tl, y);
+    pb.line_to(x2 - tr, y);
+    if tr > 0.1 {
+        pb.cubic_to(
+            x2 - tr * (1.0 - KAPPA),
+            y,
+            x2,
+            y + tr * (1.0 - KAPPA),
+            x2,
+            y + tr,
+        );
+    }
+    pb.line_to(x2, y2 - br);
+    if br > 0.1 {
+        pb.cubic_to(
+            x2,
+            y2 - br * (1.0 - KAPPA),
+            x2 - br * (1.0 - KAPPA),
+            y2,
+            x2 - br,
+            y2,
+        );
+    }
+    pb.line_to(x + bl, y2);
+    if bl > 0.1 {
+        pb.cubic_to(
+            x + bl * (1.0 - KAPPA),
+            y2,
+            x,
+            y2 - bl * (1.0 - KAPPA),
+            x,
+            y2 - bl,
+        );
+    }
+    pb.line_to(x, y + tl);
+    if tl > 0.1 {
+        pb.cubic_to(
+            x,
+            y + tl * (1.0 - KAPPA),
+            x + tl * (1.0 - KAPPA),
+            y,
+            x + tl,
+            y,
+        );
+    }
+    pb.close();
+    pb.finish()
+}
+
+fn rgba_to_fill(color: Rgba) -> Fill {
+    Fill {
+        paint: rgb::Color::new(color.r, color.g, color.b).into(),
+        opacity: NormalizedF32::new(color.a).unwrap_or(NormalizedF32::ONE),
+        rule: FillRule::NonZero,
+    }
+}

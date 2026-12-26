@@ -1,0 +1,28 @@
+[package]
+name = "wkrs-core"
+version = "0.2.0"
+edition = "2024"
+license-file = "../../LICENSE"
+repository.workspace = true
+homepage.workspace = true
+description = "Platform-agnostic pure-Rust HTML/CSS to Vector PDF rendering core (native + wasm32)"
+
+[features]
+default = ["system-fonts", "raster"]
+system-fonts = ["blitz-dom/system_fonts", "parley/system"]
+raster = ["dep:hayro", "dep:jpeg-encoder"]
+
+[dependencies]
+blitz-dom = { version = "0.2.4", default-features = false, features = ["woff-rust", "svg"] }
+blitz-html = "0.2.0"
+blitz-traits = "0.2.0"
+parley = { version = "0.6.0", default-features = false, features = ["std"] }
+taffy = { version = "0.9", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "content_size", "calc"] }
+krilla = "0.8.2"
+hayro = { version = "0.10.0", default-features = false, optional = true }
+jpeg-encoder = { version = "0.7.1", optional = true }
+png = "0.18"
+serde = { version = "1.0.230", features = ["derive"] }
+anyhow = "1.0.105"
+thiserror = "2.0.24"
+tracing = "0.1.45"

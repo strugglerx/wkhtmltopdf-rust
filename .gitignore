@@ -1,0 +1,30 @@
+# Rust
+/target
+**/*.rs.bk
+
+# WASM
+crates/wkrs-wasm/pkg/
+wasm-pack.log
+
+# Java / Maven
+sdks/java/target/
+*.class
+
+# Go
+sdks/go/*.test
+sdks/go/coverage.*
+
+# Generated example outputs (keep examples/assets/** tracked)
+examples/*.pdf
+examples/*.png
+examples/*.jpg
+examples/*.jpeg
+
+# OS & Editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.orig
