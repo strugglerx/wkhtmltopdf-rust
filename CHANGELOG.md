@@ -2,6 +2,12 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.2.1] - 2026-12-27
+
+### Added & Improved
+- **Native ARM64 Linux Release Binary (`linux-arm64`)**: Added native `aarch64-unknown-linux-gnu` builds on GitHub's `ubuntu-24.04-arm` runner.
+- **Clean Platform Artifact Filenames**: Replaced raw Rust target triples in release archive names with concise, friendly platform identifiers (`linux-amd64`, `linux-arm64`, `macos-arm64`, `macos-amd64`, `windows-amd64`, `wasm`) while keeping `SHA256SUMS.txt` verification and automated `CHANGELOG.md` release notes.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

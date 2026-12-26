@@ -13,25 +13,34 @@ env:
 
 jobs:
   build-cli:
-    name: wkrs (${{ matrix.target }})
+    name: wkrs (${{ matrix.pkg_suffix }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
+            pkg_suffix: linux-amd64
             os: ubuntu-latest
             ext: ""
             archive: tar.gz
+          - target: aarch64-unknown-linux-gnu
+            pkg_suffix: linux-arm64
+            os: ubuntu-24.04-arm
+            ext: ""
+            archive: tar.gz
           - target: aarch64-apple-darwin
+            pkg_suffix: macos-arm64
             os: macos-latest
             ext: ""
             archive: tar.gz
           - target: x86_64-apple-darwin
+            pkg_suffix: macos-amd64
             os: macos-latest
             ext: ""
             archive: tar.gz
           - target: x86_64-pc-windows-msvc
+            pkg_suffix: windows-amd64
             os: windows-latest
             ext: ".exe"
             archive: zip
@@ -57,7 +66,7 @@ jobs:
         if: matrix.archive == 'tar.gz'
         shell: bash
         run: |
-          PKG="wkrs-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          PKG="wkrs-${GITHUB_REF_NAME}-${{ matrix.pkg_suffix }}"
           mkdir -p "dist/${PKG}"
           cp "target/${{ matrix.target }}/release/wkrs" "dist/${PKG}/"
           cp README.md README_ZH.md LICENSE "dist/${PKG}/"
@@ -67,7 +76,7 @@ jobs:
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
-          $pkg = "wkrs-${env:GITHUB_REF_NAME}-${{ matrix.target }}"
+          $pkg = "wkrs-${env:GITHUB_REF_NAME}-${{ matrix.pkg_suffix }}"
           New-Item -ItemType Directory -Force -Path "dist/$pkg" | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/wkrs.exe" "dist/$pkg/"
           Copy-Item "README.md","README_ZH.md","LICENSE" "dist/$pkg/"
@@ -76,13 +85,13 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wkrs-${{ matrix.target }}
+          name: wkrs-${{ matrix.pkg_suffix }}
           path: |
             wkrs-*.tar.gz
             wkrs-*.zip
 
   build-wasm:
-    name: wkrs-wasm
+    name: wkrs (wasm)
     runs-on: ubuntu-latest
 
     steps:
@@ -110,7 +119,7 @@ jobs:
       - name: Package WASM artifact
         shell: bash
         run: |
-          PKG="wkrs-wasm-${GITHUB_REF_NAME}"
+          PKG="wkrs-${GITHUB_REF_NAME}-wasm"
           mkdir -p "dist/${PKG}"
           cp -r crates/wkrs-wasm/pkg "dist/${PKG}/"
           cp README.md README_ZH.md LICENSE "dist/${PKG}/"
@@ -120,7 +129,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wkrs-wasm
-          path: wkrs-wasm-*.tar.gz
+          path: wkrs-*.tar.gz
 
   release:
     name: Publish GitHub Release
@@ -172,11 +181,12 @@ jobs:
 
           | Platform / Target | Artifact | Notes |
           | --- | --- | --- |
-          | **Linux x86_64** | `wkrs-{tag}-x86_64-unknown-linux-gnu.tar.gz` | Native `wkrs` CLI + HTTP server |
-          | **macOS Apple Silicon (arm64)** | `wkrs-{tag}-aarch64-apple-darwin.tar.gz` | Native `wkrs` CLI + HTTP server |
-          | **macOS Intel (x86_64)** | `wkrs-{tag}-x86_64-apple-darwin.tar.gz` | Native `wkrs` CLI + HTTP server |
-          | **Windows x86_64** | `wkrs-{tag}-x86_64-pc-windows-msvc.zip` | Native `wkrs.exe` CLI + HTTP server |
-          | **Browser WebAssembly** | `wkrs-wasm-{tag}.tar.gz` | `crates/wkrs-wasm/pkg/` ES module bundle |
+          | **Linux x86_64** | `wkrs-{tag}-linux-amd64.tar.gz` | Native `wkrs` CLI + HTTP server |
+          | **Linux ARM64** | `wkrs-{tag}-linux-arm64.tar.gz` | Native `wkrs` CLI + HTTP server (`aarch64`) |
+          | **macOS Apple Silicon** | `wkrs-{tag}-macos-arm64.tar.gz` | Native `wkrs` CLI + HTTP server (`arm64`) |
+          | **macOS Intel** | `wkrs-{tag}-macos-amd64.tar.gz` | Native `wkrs` CLI + HTTP server (`x86_64`) |
+          | **Windows x86_64** | `wkrs-{tag}-windows-amd64.zip` | Native `wkrs.exe` CLI + HTTP server |
+          | **Browser WebAssembly** | `wkrs-{tag}-wasm.tar.gz` | `crates/wkrs-wasm/pkg/` ES module bundle |
           | **Checksums** | `SHA256SUMS.txt` | SHA-256 verification for all archives |
 
           ### Quick Start
