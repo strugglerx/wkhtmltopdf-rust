@@ -402,7 +402,7 @@ wkrs \
 
 ### Browser / WebAssembly (`crates/wkrs-wasm`)
 
-`wkrs-core` compiles cleanly to `wasm32-unknown-unknown` without system fonts. See [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md) for the standalone zero-CDN Web Worker demo:
+`wkrs-core` compiles cleanly to WebAssembly (WASM) without system fonts. See [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md) for the standalone zero-CDN Web Worker demo:
 
 ```bash
 # Type-check WASM target

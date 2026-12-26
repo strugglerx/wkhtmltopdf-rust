@@ -5,7 +5,7 @@ All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this fi
 ## [0.2.1] - 2026-12-27
 
 ### Added & Improved
-- **Native ARM64 Linux Release Binary (`linux-arm64`)**: Added native `aarch64-unknown-linux-gnu` builds on GitHub's `ubuntu-24.04-arm` runner.
+- **Native ARM64 Linux Release Binary (`linux-arm64`)**: Added native ARM64 Linux builds on GitHub's `ubuntu-24.04-arm` runner.
 - **Clean Platform Artifact Filenames**: Replaced raw Rust target triples in release archive names with concise, friendly platform identifiers (`linux-amd64`, `linux-arm64`, `macos-arm64`, `macos-amd64`, `windows-amd64`, `wasm`) while keeping `SHA256SUMS.txt` verification and automated `CHANGELOG.md` release notes.
 
 ## [0.2.0] - 2026-12-27
@@ -42,7 +42,7 @@ Initial public release of `wkrs` — a pure-Rust HTML/CSS to vector PDF & image 
 - **HTTP Service (`--serve`)**: Built-in Axum server exposing `GET /health`, `POST /render` (full PDF pipeline parity), and `POST /render-image` (`image/png` or `image/jpeg`).
 
 ### Browser WebAssembly & Official SDKs
-- **WASM Target (`crates/wkrs-wasm`)**: Compiles cleanly to `wasm32-unknown-unknown` via `wasm-pack build crates/wkrs-wasm --target web --release` (`8.4 MiB` `.wasm`), with zero-CDN Web Worker demo in `examples/wasm-demo/` (auto-preloading a 1.21 MiB SIL OFL 1.1 `NotoSansSC` subset font) and guides in `docs/WASM_GUIDE.md` & `docs/WASM_GUIDE_ZH.md`.
+- **WASM Target (`crates/wkrs-wasm`)**: Compiles cleanly to Browser WebAssembly (WASM) via `wasm-pack build crates/wkrs-wasm --target web --release` (`8.4 MiB` `.wasm`), with zero-CDN Web Worker demo in `examples/wasm-demo/` (auto-preloading a 1.21 MiB SIL OFL 1.1 `NotoSansSC` subset font) and guides in `docs/WASM_GUIDE.md` & `docs/WASM_GUIDE_ZH.md`.
 - **Official Go SDK (`sdks/go/`)**: Go 1.22+ pure stdlib SDK supporting HTTP & CLI modes for PDF and image export.
 - **Official Java 11+ SDK (`sdks/java/`)**: Zero-runtime-dependency Maven SDK (`io.github.wkrs:wkrs-java-sdk:0.1.0`) supporting HTTP & CLI modes for PDF and image export.
 

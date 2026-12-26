@@ -73,7 +73,7 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
 - **Vector PDF & CJK subsetting via Krilla**: Emits crisp, selectable vector PDFs using [`krilla`](https://crates.io/crates/krilla) with shared single-pass font subsetting (including TTF/OTF/TTC collections for CJK text) and real nested PDF outline bookmarks.
 - **Native multi-document report pipeline**: Combines a full-bleed `--cover`, two-pass `--toc` (5 built-in themes: `word` default, `modern`, `classic`, `executive`, `minimal`, plus `--toc-subtitle`, `--toc-header-footer`, `--toc-depth`, `--toc-css`, `--toc-html`), dynamic running headers/footers, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), body content, and full-bleed `--back-cover` into one PDF document.
 - **Enterprise overlays & seals**: Built-in diagonal tiled text watermarks (`--watermark`), transparent PNG official stamps (`--stamp` with `--stamp-pages last|first|all|1,3-5`), and cross-page paging seals / 骑缝章 (`--paging-seal` sliced flush along the right edge of body pages).
-- **WebAssembly & built-in HTTP service**: Compiles to `wasm32-unknown-unknown` (`crates/wkrs-wasm` + zero-CDN live browser playground at [**strugglerx.github.io/wkhtmltopdf-rust**](https://strugglerx.github.io/wkhtmltopdf-rust/) with auto-loaded 1.21 MiB SIL OFL 1.1 CJK font; see [WASM Guide](docs/WASM_GUIDE.md)) and ships a persistent Axum HTTP server (`--serve`, `POST /render`, `GET /health`) with full feature parity.
+- **WebAssembly & built-in HTTP service**: Compiles to Browser WebAssembly (`crates/wkrs-wasm` + zero-CDN live browser playground at [**strugglerx.github.io/wkhtmltopdf-rust**](https://strugglerx.github.io/wkhtmltopdf-rust/) with auto-loaded 1.21 MiB SIL OFL 1.1 CJK font; see [WASM Guide](docs/WASM_GUIDE.md)) and ships a persistent Axum HTTP server (`--serve`, `POST /render`, `GET /health`) with full feature parity.
 
 ## Architecture (Cargo Workspace)
 
@@ -148,7 +148,7 @@ Run `make help` to list all available targets (`build`, `release`, `demo`, `stre
 | **Headers & Footers** | Batched dynamic `--header-html`/`--footer-html` & shorthand 3-column bars (`{{page}}`, `{{total_pages}}`, `{{title}}`, `{{section}}`, `{{date}}`, `[page]`, `[topage]`, `[title]`, `[section]`) |
 | **Image Export** | Pure-Rust PNG/JPEG rasterization (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`) |
 | **Official SDKs** | Go 1.22+ ([`sdks/go/`](sdks/go/README.md), pure stdlib) · Java 11+ ([`sdks/java/`](sdks/java/README.md), zero runtime deps) |
-| **Typography & Targets** | System + `--font-dir` recursive TTF/OTF/TTC/OTC discovery, automatic CJK subsetting with ToUnicode CMap, native CLI/HTTP + `wasm32-unknown-unknown` (`crates/wkrs-wasm`, `5.40 MiB` raw / `2.06 MiB` gzip-9 `.wasm`) |
+| **Typography & Targets** | System + `--font-dir` recursive TTF/OTF/TTC/OTC discovery, automatic CJK subsetting with ToUnicode CMap, native CLI/HTTP + WebAssembly (`crates/wkrs-wasm`, `5.40 MiB` raw / `2.06 MiB` gzip-9 `.wasm`) |
 
 ## Benchmarks & Stress Test Results
 
@@ -362,7 +362,7 @@ byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
 - [x] Shared `parley::FontContext` (`SharedFontState`) + batched header/footer layout (5.4× faster / 7.2× less RSS on 32p reports)
 - [x] CSS `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`) with rounded clipping
 - [x] Enterprise overlays (`--watermark`, `--stamp`, `--paging-seal` / 骑缝章) & mixed Portrait/Landscape sections
-- [x] Cargo Workspace (`wkrs-core`, `wkrs-cli`, `wkrs-wasm`) with `wasm32-unknown-unknown` target & [`examples/wasm-demo/`](examples/wasm-demo/README.md)
+- [x] Cargo Workspace (`wkrs-core`, `wkrs-cli`, `wkrs-wasm`) with Browser WebAssembly (WASM) & [`examples/wasm-demo/`](examples/wasm-demo/README.md)
 - [x] Pure-Rust PNG/JPEG image export (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`)
 - [x] Zero-dep Go SDK ([`sdks/go/`](sdks/go/README.md)) & Java 11+ SDK ([`sdks/java/`](sdks/java/README.md))
 - [ ] CSS `@page` rules and custom page-size overrides inside stylesheets

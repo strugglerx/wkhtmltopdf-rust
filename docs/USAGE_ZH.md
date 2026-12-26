@@ -402,7 +402,7 @@ wkrs \
 
 ### 浏览器 / WebAssembly（`crates/wkrs-wasm`）
 
-`wkrs-core` 可在无系统字体依赖下直接编译至 `wasm32-unknown-unknown`。零 CDN 浏览器 Web Worker 示例见 [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md)：
+`wkrs-core` 可在无系统字体依赖下直接编译至浏览器 WebAssembly（WASM）。零 CDN 浏览器 Web Worker 示例见 [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md)：
 
 ```bash
 # 检查 WASM 目标编译
