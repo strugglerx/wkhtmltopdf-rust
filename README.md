@@ -50,7 +50,7 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
 - **Official Go & Java SDKs**: Zero-dependency stdlib Go SDK ([`sdks/go/`](sdks/go/README.md)) and zero-runtime-dep Java 11+ SDK ([`sdks/java/`](sdks/java/README.md)) covering both HTTP and CLI modes.
 - **Modern CSS layout via Blitz**: Parses HTML/CSS with [`blitz-html`](https://crates.io/crates/blitz-html) and [`blitz-dom`](https://crates.io/crates/blitz-dom) (powered by `stylo`, `taffy`, and `parley`) for Flexbox, Grid, rounded corners (`border-radius`), forced page breaks (`page-break-before: always` / `break-before: page`), `break-inside: avoid`, and automatic repeating `<thead>` across pages.
 - **Vector PDF & CJK subsetting via Krilla**: Emits crisp, selectable vector PDFs using [`krilla`](https://crates.io/crates/krilla) with shared single-pass font subsetting (including TTF/OTF/TTC collections for CJK text) and real nested PDF outline bookmarks.
-- **Native multi-document report pipeline**: Combines a full-bleed `--cover`, two-pass `--toc` (customizable via `--toc-depth`, `--toc-css`, `--toc-html`), dynamic running headers/footers, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), body content, and full-bleed `--back-cover` into one PDF document.
+- **Native multi-document report pipeline**: Combines a full-bleed `--cover`, two-pass `--toc` (5 built-in themes: `word` default, `modern`, `classic`, `executive`, `minimal`, plus `--toc-subtitle`, `--toc-header-footer`, `--toc-depth`, `--toc-css`, `--toc-html`), dynamic running headers/footers, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), body content, and full-bleed `--back-cover` into one PDF document.
 - **Enterprise overlays & seals**: Built-in diagonal tiled text watermarks (`--watermark`), transparent PNG official stamps (`--stamp` with `--stamp-pages last|first|all|1,3-5`), and cross-page paging seals / 骑缝章 (`--paging-seal` sliced flush along the right edge of body pages).
 - **WebAssembly & built-in HTTP service**: Compiles to `wasm32-unknown-unknown` (`crates/wkrs-wasm` + zero-CDN browser demo in [`examples/wasm-demo/`](examples/wasm-demo/README.md); see [WASM Guide](docs/WASM_GUIDE.md)) and ships a persistent Axum HTTP server (`--serve`, `POST /render`, `GET /health`) with full feature parity.
 
@@ -122,12 +122,12 @@ Run `make help` to list all available targets (`build`, `release`, `demo`, `stre
 | **Layout** | CSS Flexbox, CSS Grid (`grid-template-columns`, `gap`), HTML Tables (column widths, borders, zebra striping, automatic repeating `<thead>` across pages) |
 | **Visuals** | Rounded corners (`border-radius` on cards, badges, progress bars, image clip paths), background fills, per-side borders, box/text colors |
 | **Images (`<img>`)** | Local relative/absolute PNG & JPEG (zero-decode header sizing + Krilla XObject deduplication), Base64 `data:image/{png,jpeg,jpg};base64,...`, CSS `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), atomic unbreakable image pagination |
-| **Pagination & Assembly** | Line-safe & row-safe slicing, `page-break-before: always` / `break-before: page`, `break-inside: avoid`, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), full-bleed `--cover` & `--back-cover`, two-pass `--toc` (`--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`), nested `/Outlines` PDF bookmarks |
+| **Pagination & Assembly** | Line-safe & row-safe slicing, `page-break-before: always` / `break-before: page`, `break-inside: avoid`, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), full-bleed `--cover` & `--back-cover`, two-pass `--toc` (`--toc-theme word\|modern\|classic\|executive\|minimal`, `--toc-subtitle`, `--toc-header-footer`, `--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`), real `dotted`/`dashed` CSS borders, nested `/Outlines` PDF bookmarks |
 | **Enterprise Overlays** | Tiled diagonal text watermarks (`--watermark*`), transparent PNG official red stamps (`--stamp*`), cross-page paging seals / 骑缝章 (`--paging-seal*`) |
 | **Headers & Footers** | Batched dynamic `--header-html`/`--footer-html` & shorthand 3-column bars (`{{page}}`, `{{total_pages}}`, `{{title}}`, `{{section}}`, `{{date}}`, `[page]`, `[topage]`, `[title]`, `[section]`) |
 | **Image Export** | Pure-Rust PNG/JPEG rasterization (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`) |
 | **Official SDKs** | Go 1.22+ ([`sdks/go/`](sdks/go/README.md), pure stdlib) · Java 11+ ([`sdks/java/`](sdks/java/README.md), zero runtime deps) |
-| **Typography & Targets** | System + `--font-dir` recursive TTF/OTF/TTC/OTC discovery, automatic CJK subsetting with ToUnicode CMap, native CLI/HTTP + `wasm32-unknown-unknown` (`crates/wkrs-wasm`, `8.4 MB` release `.wasm`) |
+| **Typography & Targets** | System + `--font-dir` recursive TTF/OTF/TTC/OTC discovery, automatic CJK subsetting with ToUnicode CMap, native CLI/HTTP + `wasm32-unknown-unknown` (`crates/wkrs-wasm`, `5.40 MiB` raw / `2.06 MiB` gzip-9 `.wasm`) |
 
 ## Benchmarks & Stress Test Results
 
@@ -166,9 +166,14 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--back-cover <HTML_FILE>` | — | Full-bleed back cover HTML file appended after body (zero margins, no header/footer) |
 | `--toc` | `false` | Generate an automatic Table of Contents from `h1`–`h3` headings |
 | `--toc-title <STRING>` | `目录` | Title displayed at the top of the generated Table of Contents |
+| `--toc-subtitle <STRING>` | — | Optional subtitle rendered below the TOC title (off by default; zero unsolicited `"CONTENTS"` kicker) |
+| `--toc-theme <THEME>` | `word` | Built-in TOC theme: `word` (default), `modern`, `classic`, `executive`, `minimal` |
 | `--toc-depth <1..=3>` | `3` | Maximum heading depth included in the Table of Contents (`1`..=`3`) |
-| `--toc-css <CSS_FILE>` | — | Custom CSS file appended to the generated TOC stylesheet |
-| `--toc-html <HTML_FILE>` | — | Custom TOC HTML template (`{{toc_title}}`, `{{toc_items}}`) |
+| `--toc-css <CSS_FILE>` | — | Custom CSS file appended after the chosen TOC theme stylesheet |
+| `--toc-html <HTML_FILE>` | — | Custom TOC HTML template (`{{toc_title}}`, `{{toc_subtitle}}`, `{{toc_items}}`) |
+| `--toc-header-footer` | `false` | Also render running header/footer on TOC pages (`{{section}}` = TOC title) |
+| `--toc-header-html <FILE>` | — | Custom header HTML file for TOC pages (overrides `--header-html` on TOC pages) |
+| `--toc-footer-html <FILE>` | — | Custom footer HTML file for TOC pages (overrides `--footer-html` on TOC pages) |
 | `--header-html <HTML_FILE>` | — | Repeating header HTML file rendered inside the top margin band |
 | `--footer-html <HTML_FILE>` | — | Repeating footer HTML file rendered inside the bottom margin band |
 | `--header-left <TEXT>` | — | Left-aligned shorthand header text (used when `--header-html` is not set) |
@@ -288,7 +293,7 @@ curl -X POST http://127.0.0.1:8080/render \
   -o out.pdf
 ```
 
-Additional supported JSON fields: `toc_css`, `toc_html`, `header_html`, `footer_html`, `header_center`, `header_spacing`, `footer_left`, `footer_center`, `footer_spacing`, `page_offset`, `no_header_on_first_page`, `no_footer_on_first_page`, `watermark`, `watermark_{opacity,angle,size}`, `stamp_{base64,pages,width,right,bottom,opacity,angle}`, and `paging_seal_{base64,width,y,opacity}`. Margin and spacing fields are in millimeters. See [docs/USAGE.md](docs/USAGE.md) for the complete schema and migration guide.
+Additional supported JSON fields: `toc_subtitle`, `toc_theme`, `toc_css`, `toc_html`, `toc_header_footer`, `toc_header_html`, `toc_footer_html`, `header_html`, `footer_html`, `header_center`, `header_spacing`, `footer_left`, `footer_center`, `footer_spacing`, `page_offset`, `no_header_on_first_page`, `no_footer_on_first_page`, `watermark`, `watermark_{opacity,angle,size}`, `stamp_{base64,pages,width,right,bottom,opacity,angle}`, and `paging_seal_{base64,width,y,opacity}`. Margin and spacing fields are in millimeters. See [docs/USAGE.md](docs/USAGE.md) for the complete schema and migration guide.
 
 ### Export Image (`POST /render-image`)
 

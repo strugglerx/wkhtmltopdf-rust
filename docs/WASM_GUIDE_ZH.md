@@ -29,12 +29,12 @@ wasm-pack --version
 
 ## 2. 构建 WASM 产物
 
-务必使用 **`--release`** 构建（`stylo` + `icu_*` + `krilla` 的 Debug 产物包含大量调试符号，体积会异常庞大）：
+使用体积优化配置 **`--profile wasm-release`** 构建（启用 `opt-level = "z"`、`panic = "abort"`、LTO 与 `wasm-opt -Oz`，产物仅 **`5.40 MiB` 原始 / `2.06 MiB` gzip-9**）：
 
 ```bash
 make wasm-build
 # 等价命令：
-wasm-pack build crates/wkrs-wasm --target web --release
+wasm-pack build crates/wkrs-wasm --target web --profile wasm-release
 ```
 
 构建产物输出在 `crates/wkrs-wasm/pkg/`：
@@ -149,5 +149,5 @@ const pdfBytes = render_pdf(html, [fontUint8Array], JSON.stringify(options));
 | `Failed to fetch ../../crates/wkrs-wasm/pkg/wkrs_wasm.js` | 在子目录而非仓库根目录启动服务，或尚未构建 `pkg/` | 先执行 `make wasm-build`，再在仓库根目录执行 `make wasm-demo` |
 | Worker 被拦截 / CORS 报错 | 直接用 `file://` 打开 `index.html` | 务必通过 `http://localhost:8080/examples/wasm-demo/` 访问 |
 | 中文渲染空白或方框 | 内置字体未成功拉取，或包含 4,691 常用码点外的生僻字 | 确认在仓库根目录运行 `make wasm-demo` 使 `./fonts/noto-sans-sc-subset.ttf` 正常加载，或点击按钮追加完整本地 `.ttf`/`.otf`/`.ttc` 字体（见第 4 节） |
-| `.wasm` 产物体积超大（100+ MB） | 使用了 Debug 模式构建 | 改用 `wasm-pack build crates/wkrs-wasm --target web --release` |
+| `.wasm` 产物体积超大（100+ MB） | 使用了 Debug 模式构建 | 改用 `make wasm-build`（`wasm-pack build crates/wkrs-wasm --target web --profile wasm-release`） |
 | 首次加载字体慢 / 标签页内存偏高 | 直接下载 50+ MB 完整系统 `.ttc` 集合 | 使用 `fonttools` / `pyftsubset` 对字体按常用汉字做子集化，并配合 Cache API / IndexedDB 持久化缓存 |

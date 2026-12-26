@@ -4,12 +4,12 @@ use anyhow::Result;
 use tracing::debug;
 
 use crate::engine::chrome::{
-    render_all_footer_bands, render_all_header_bands, ChromeConfig, PageTemplateContext,
+    ChromeConfig, PageTemplateContext, render_all_footer_bands, render_all_header_bands,
 };
 use crate::engine::fonts::SharedFontState;
 use crate::engine::layout::layout_html_with_fonts;
 use crate::engine::overlay::{
-    resolve_watermark_font, PagingSealConfig, StampConfig, WatermarkConfig,
+    PagingSealConfig, StampConfig, WatermarkConfig, resolve_watermark_font,
 };
 use crate::engine::paginate::paginate_display_list;
 use crate::engine::pdf::render_document_to_pdf;
@@ -17,8 +17,8 @@ use crate::engine::{
     ComposedPage, DisplayItem, DocumentOverlays, Margins, Orientation, PageSlice, RenderOptions,
 };
 use crate::pipeline::toc::{
-    active_section_for_page, build_outline, displayed_page_number, render_toc_html, HeadingEntry,
-    TocOptions,
+    HeadingEntry, TocOptions, TocTheme, active_section_for_page, build_outline,
+    displayed_page_number, render_toc_html,
 };
 
 /// Full multi-segment document pipeline request shared by CLI, HTTP server, and WASM modes.
@@ -29,9 +29,16 @@ pub struct DocumentPipelineRequest {
     pub back_cover_html: Option<String>,
     pub toc: bool,
     pub toc_title: String,
+    pub toc_subtitle: Option<String>,
+    pub toc_theme: TocTheme,
     pub toc_depth: u8,
     pub toc_css: Option<String>,
     pub toc_html: Option<String>,
+    /// When `true` (or when `toc_header_html`/`toc_footer_html` is provided), render running
+    /// headers/footers on TOC pages as well (`{{section}}` = `toc_title`).
+    pub toc_header_footer: bool,
+    pub toc_header_html: Option<String>,
+    pub toc_footer_html: Option<String>,
     pub options: RenderOptions,
     pub chrome: ChromeConfig,
     pub watermark: Option<WatermarkConfig>,
@@ -50,10 +57,8 @@ struct BodySegmentPage {
 /// assembled into a single `krilla::Document` with shared font subsetting, PDF Outlines,
 /// and enterprise overlays (watermark, official stamp, cross-page paging seal / 骑缝章).
 pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
-    let mut fonts = SharedFontState::new_with_bytes(
-        req.options.font_dir.as_deref(),
-        &req.options.custom_fonts,
-    );
+    let mut fonts =
+        SharedFontState::new_with_bytes(req.options.font_dir.as_deref(), &req.options.custom_fonts);
     let mut composed_pages: Vec<ComposedPage> = Vec::new();
 
     // 1. Optional Cover (full-bleed zero margins, no running header/footer, no overlays).
@@ -111,12 +116,16 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
 
     let total_body_pages = body_pages.len();
 
+    let date_str = current_date_ymd();
+
     // 3. Optional Auto-TOC (two-pass: uses exact body heading page numbers matching body footers).
     let toc_page_count = if req.toc && !all_headings.is_empty() {
         let toc_html = render_toc_html(
             &all_headings,
             &TocOptions {
                 title: req.toc_title.clone(),
+                subtitle: req.toc_subtitle.clone(),
+                theme: req.toc_theme,
                 max_depth: req.toc_depth.clamp(1, 3),
                 page_offset: req.chrome.page_offset,
                 custom_css: req.toc_css.clone(),
@@ -126,13 +135,53 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
         let toc_dl = layout_html_with_fonts(&toc_html, &req.options, &mut fonts)?;
         let toc_paginated = paginate_display_list(toc_dl, req.options.content_height_pt());
         let count = toc_paginated.pages.len();
-        for slice in toc_paginated.pages {
+
+        let use_toc_chrome =
+            req.toc_header_footer || req.toc_header_html.is_some() || req.toc_footer_html.is_some();
+
+        let (mut toc_headers, mut toc_footers) = if use_toc_chrome {
+            let mut toc_chrome = req.chrome.clone();
+            toc_chrome.no_header_on_first_page = false;
+            toc_chrome.no_footer_on_first_page = false;
+            if let Some(ref hdr) = req.toc_header_html {
+                toc_chrome.header_html = Some(hdr.clone());
+            }
+            if let Some(ref ftr) = req.toc_footer_html {
+                toc_chrome.footer_html = Some(ftr.clone());
+            }
+
+            let toc_contexts: Vec<PageTemplateContext> = (0..count)
+                .map(|idx| PageTemplateContext {
+                    page: (idx + 1) as i32,
+                    total_pages: count as i32,
+                    title: body_title.clone(),
+                    section: req.toc_title.clone(),
+                    date: date_str.clone(),
+                })
+                .collect();
+
+            let hdrs = if toc_chrome.has_header() {
+                render_all_header_bands(&toc_chrome, &toc_contexts, &req.options, &mut fonts)?
+            } else {
+                vec![None; count]
+            };
+            let ftrs = if toc_chrome.has_footer() {
+                render_all_footer_bands(&toc_chrome, &toc_contexts, &req.options, &mut fonts)?
+            } else {
+                vec![None; count]
+            };
+            (hdrs, ftrs)
+        } else {
+            (vec![None; count], vec![None; count])
+        };
+
+        for (idx, slice) in toc_paginated.pages.into_iter().enumerate() {
             composed_pages.push(ComposedPage {
                 items: toc_paginated.items.clone(),
                 slice,
                 options: req.options.clone(),
-                header: None,
-                footer: None,
+                header: toc_headers[idx].take(),
+                footer: toc_footers[idx].take(),
                 allow_overlays: false,
             });
         }
@@ -142,7 +191,6 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
     };
 
     let body_start_page_0idx = cover_page_count + toc_page_count;
-    let date_str = current_date_ymd();
     let total_displayed_pages = total_body_pages as i32;
 
     // 4. Compose Body pages with batched running headers & footers (grouped by orientation
@@ -175,8 +223,10 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
         }
         let mut ori_opts = req.options.clone();
         ori_opts.orientation = orientation;
-        let sub_contexts: Vec<PageTemplateContext> =
-            indices.iter().map(|&i| template_contexts[i].clone()).collect();
+        let sub_contexts: Vec<PageTemplateContext> = indices
+            .iter()
+            .map(|&i| template_contexts[i].clone())
+            .collect();
 
         if req.chrome.has_header() {
             let mut sub_headers =
@@ -274,22 +324,22 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
 /// Renders the entire body HTML as a single continuous tall PDF page (no page breaks),
 /// intended to be rasterized into a single tall PNG/JPEG (`--long-image` / `wkhtmltoimage` mode).
 pub fn render_long_image_pdf(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
-    let mut fonts = SharedFontState::new_with_bytes(
-        req.options.font_dir.as_deref(),
-        &req.options.custom_fonts,
-    );
+    let mut fonts =
+        SharedFontState::new_with_bytes(req.options.font_dir.as_deref(), &req.options.custom_fonts);
     let body_dl = layout_html_with_fonts(&req.body_html, &req.options, &mut fonts)?;
     let content_h = body_dl.total_height_pt.max(32.0);
     // PDF 1.7 standard page height cap (14,400 pt = 200 inches).
-    let total_page_h = (content_h + req.options.margins.top_pt + req.options.margins.bottom_pt)
-        .min(14_400.0);
+    let total_page_h =
+        (content_h + req.options.margins.top_pt + req.options.margins.bottom_pt).min(14_400.0);
 
     let mut tall_opts = req.options.clone();
     tall_opts.custom_page_height_pt = Some(total_page_h);
 
     let slice = PageSlice {
         start_y: 0.0,
-        end_y: content_h.min(total_page_h - tall_opts.margins.top_pt - tall_opts.margins.bottom_pt).max(32.0),
+        end_y: content_h
+            .min(total_page_h - tall_opts.margins.top_pt - tall_opts.margins.bottom_pt)
+            .max(32.0),
         repeated_header: None,
     };
 
@@ -489,9 +539,14 @@ mod tests {
             back_cover_html: Some("<html><body><h1>Back Cover</h1></body></html>".into()),
             toc: true,
             toc_title: "Contents".into(),
+            toc_subtitle: None,
+            toc_theme: TocTheme::Executive,
             toc_depth: 3,
             toc_css: Some(".toc-title { color: #1d4ed8; }".into()),
             toc_html: None,
+            toc_header_footer: false,
+            toc_header_html: None,
+            toc_footer_html: None,
             options: RenderOptions::default(),
             chrome: ChromeConfig::default(),
             watermark: None,
@@ -501,6 +556,53 @@ mod tests {
         let pdf = render_document(&req).expect("pipeline should render valid PDF");
         assert!(pdf.starts_with(b"%PDF-"));
         assert!(pdf.windows(9).any(|w| w == b"/Outlines"));
+    }
+
+    #[test]
+    fn toc_header_footer_renders_only_when_enabled() {
+        let mut req = DocumentPipelineRequest {
+            body_html: "<html><body><h1>第一章</h1><p>正文内容</p></body></html>".into(),
+            cover_html: None,
+            back_cover_html: None,
+            toc: true,
+            toc_title: "目录".into(),
+            toc_subtitle: None,
+            toc_theme: TocTheme::Executive,
+            toc_depth: 3,
+            toc_css: None,
+            toc_html: None,
+            toc_header_footer: false,
+            toc_header_html: None,
+            toc_footer_html: None,
+            options: RenderOptions {
+                margins: Margins::from_mm(22.0, 15.0, 20.0, 15.0),
+                ..Default::default()
+            },
+            chrome: ChromeConfig {
+                header_left: Some("UNIQUE_HDR_TOKEN".into()),
+                header_right: Some("{{section}}".into()),
+                footer_left: Some("UNIQUE_FTR_TOKEN".into()),
+                footer_right: Some("{{page}}/{{total_pages}}".into()),
+                ..Default::default()
+            },
+            watermark: None,
+            stamp: None,
+            paging_seal: None,
+        };
+
+        let pdf_without = render_document(&req).expect("render without toc chrome");
+        req.toc_header_footer = true;
+        let pdf_with = render_document(&req).expect("render with toc chrome");
+
+        assert!(pdf_without.starts_with(b"%PDF-"));
+        assert!(pdf_with.starts_with(b"%PDF-"));
+        // Enabling running headers/footers on the TOC page adds extra vector chrome streams.
+        assert!(
+            pdf_with.len() > pdf_without.len(),
+            "expected larger PDF when toc_header_footer is enabled ({} vs {})",
+            pdf_with.len(),
+            pdf_without.len()
+        );
     }
 
     #[test]

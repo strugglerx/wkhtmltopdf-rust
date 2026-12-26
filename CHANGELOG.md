@@ -2,6 +2,18 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **5 Built-in Auto-TOC Themes (`--toc-theme`)**: `word` *(default — authentic Microsoft Word style with centered title, real vector dotted leaders, zero banners/pills/boxes)*, `modern`, `classic`, `executive`, and `minimal`, plus optional `--toc-subtitle` (removed hardcoded `"CONTENTS"` kicker).
+- **TOC Running Headers & Footers**: Added `--toc-header-footer`, `--toc-header-html`, and `--toc-footer-html` across CLI, Axum `POST /render`, Go SDK, and Java SDK.
+- **True CSS `border-style`**: Added `dotted` and `dashed` vector stroke patterns (`krilla::paint::StrokeDash`) in addition to `solid`.
+- **Rich GitHub Release Notes**: `.github/workflows/release.yml` now extracts release notes from `CHANGELOG.md` and appends an Artifacts & Quick Start table.
+
+### Improved
+- **Smaller WASM Bundle**: Dedicated `[profile.wasm-release]` (`opt-level = "z"`, `panic = "abort"`, `wasm-opt -Oz`) and trimmed unused `blitz-dom` features shrink `wkrs_wasm_bg.wasm` from `8.40 MiB` to **`5.40 MiB` raw (`2.06 MiB` gzip-9)**.
+- **Pure-Chinese Demo Showcase**: Cleaned `examples/demo.html` headings to authentic pure Chinese and refreshed `docs/assets/preview_toc.jpg` & `preview_body.jpg`.
+
 ## [0.1.0] - 2026-12-27
 
 Initial public release of `wkrs` — a pure-Rust HTML/CSS to vector PDF & image rendering engine replacing `wkhtmltopdf` and `wkhtmltoimage` with zero headless browser overhead.

@@ -8,7 +8,8 @@ use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
+use krilla::Data;
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::Image as KrillaImage;
@@ -16,9 +17,8 @@ use krilla::num::NormalizedF32;
 use krilla::paint::{Fill, FillRule};
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
-use krilla::Data;
 
-use crate::engine::{mm_to_pt, Rgba};
+use crate::engine::{Rgba, mm_to_pt};
 
 /// Configuration for a tiled diagonal text watermark painted across every page.
 #[derive(Debug, Clone)]
@@ -499,7 +499,12 @@ fn find_first_font_in_dir(dir: &Path) -> Option<Font> {
         let is_font = path
             .extension()
             .and_then(|e| e.to_str())
-            .map(|ext| matches!(ext.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc" | "otc"))
+            .map(|ext| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "ttf" | "otf" | "ttc" | "otc"
+                )
+            })
             .unwrap_or(false);
         if is_font
             && let Ok(bytes) = std::fs::read(&path)
@@ -518,7 +523,11 @@ fn read_png_dimensions(png_bytes: &[u8]) -> Result<(u32, u32)> {
         .context("failed to read PNG header for paging seal")?;
     let info = reader.info();
     if info.width == 0 || info.height == 0 {
-        bail!("paging seal PNG has zero dimensions ({}x{})", info.width, info.height);
+        bail!(
+            "paging seal PNG has zero dimensions ({}x{})",
+            info.width,
+            info.height
+        );
     }
     Ok((info.width, info.height))
 }
@@ -526,14 +535,10 @@ fn read_png_dimensions(png_bytes: &[u8]) -> Result<(u32, u32)> {
 fn decode_png_to_rgba8(png_bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
     let mut decoder = png::Decoder::new(Cursor::new(png_bytes));
     decoder.set_transformations(
-        png::Transformations::EXPAND
-            | png::Transformations::ALPHA
-            | png::Transformations::STRIP_16,
+        png::Transformations::EXPAND | png::Transformations::ALPHA | png::Transformations::STRIP_16,
     );
 
-    let mut reader = decoder
-        .read_info()
-        .context("failed to read PNG header")?;
+    let mut reader = decoder.read_info().context("failed to read PNG header")?;
     let buf_size = reader
         .output_buffer_size()
         .ok_or_else(|| anyhow!("PNG output buffer size overflow"))?;
@@ -544,7 +549,11 @@ fn decode_png_to_rgba8(png_bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
     let raw = &buf[..info.buffer_size()];
 
     if info.width == 0 || info.height == 0 {
-        bail!("decoded PNG has zero dimensions ({}x{})", info.width, info.height);
+        bail!(
+            "decoded PNG has zero dimensions ({}x{})",
+            info.width,
+            info.height
+        );
     }
 
     let pixel_count = (info.width as usize) * (info.height as usize);
@@ -658,8 +667,14 @@ mod tests {
             let mut total_covered = 0u32;
             for slice_idx in 0..total_slices {
                 let (x0, x1) = paging_seal_slice_bounds(img_w, slice_idx, total_slices).unwrap();
-                assert_eq!(x0, prev_x1, "gap or overlap at slice {slice_idx} for {img_w}/{total_slices}");
-                assert!(x1 > x0, "empty slice at {slice_idx} for {img_w}/{total_slices}");
+                assert_eq!(
+                    x0, prev_x1,
+                    "gap or overlap at slice {slice_idx} for {img_w}/{total_slices}"
+                );
+                assert!(
+                    x1 > x0,
+                    "empty slice at {slice_idx} for {img_w}/{total_slices}"
+                );
                 total_covered += x1 - x0;
                 prev_x1 = x1;
             }

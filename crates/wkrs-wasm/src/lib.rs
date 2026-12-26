@@ -1,9 +1,10 @@
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
+use wkrs_core::TocTheme;
 use wkrs_core::engine::chrome::ChromeConfig;
 use wkrs_core::engine::{Margins, Orientation, PageSize, RenderOptions};
-use wkrs_core::pipeline::{render_document, DocumentPipelineRequest};
+use wkrs_core::pipeline::{DocumentPipelineRequest, render_document};
 
 #[derive(Debug, Default, Deserialize)]
 struct WasmRenderOptions {
@@ -18,6 +19,8 @@ struct WasmRenderOptions {
     #[serde(default)]
     toc: bool,
     toc_title: Option<String>,
+    toc_subtitle: Option<String>,
+    toc_theme: Option<TocTheme>,
     toc_depth: Option<u8>,
     watermark: Option<String>,
 }
@@ -76,9 +79,14 @@ pub fn render_pdf(
         back_cover_html: None,
         toc: parsed.toc,
         toc_title: parsed.toc_title.unwrap_or_else(|| "目录".to_string()),
+        toc_subtitle: parsed.toc_subtitle,
+        toc_theme: parsed.toc_theme.unwrap_or_default(),
         toc_depth: parsed.toc_depth.unwrap_or(3).clamp(1, 3),
         toc_css: None,
         toc_html: None,
+        toc_header_footer: false,
+        toc_header_html: None,
+        toc_footer_html: None,
         options,
         chrome: ChromeConfig::default(),
         watermark,

@@ -50,7 +50,7 @@
 - **官方 Go / Java SDK**：零第三方依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与零运行时依赖 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)），均同时支持 HTTP 与 CLI 模式。
 - **基于 Blitz 的现代 CSS 排版**：使用 [`blitz-html`](https://crates.io/crates/blitz-html) 与 [`blitz-dom`](https://crates.io/crates/blitz-dom)（底层集成 `stylo`、`taffy` 与 `parley`），支持 Flexbox、Grid、圆角边框（`border-radius`）、强制分页（`page-break-before: always` / `break-before: page`）、`break-inside: avoid`，以及跨页表格自动重复 `<thead>`。
 - **基于 Krilla 的矢量 PDF 与 CJK 子集化**：使用 [`krilla`](https://crates.io/crates/krilla) 直接输出可选择、可缩放的矢量 PDF，全局共享字体缓存实现单次子集化（支持 TTF/OTF/TTC 字体集合及中文排版），并写入真实的嵌套 PDF 书签大纲（Outline）。
-- **原生多文档报告管线**：将全出血封面（`--cover`）、双遍自动目录（`--toc`，支持 `--toc-depth` / `--toc-css` / `--toc-html`）、动态页眉/页脚、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、正文以及全出血封底（`--back-cover`）统一合成到单个 PDF 文档中。
+- **原生多文档报告管线**：将全出血封面（`--cover`）、双遍自动目录（`--toc`，内置 5 套主题：`word` 默认、`modern`、`classic`、`executive`、`minimal`，支持 `--toc-subtitle`、`--toc-header-footer`、`--toc-depth` / `--toc-css` / `--toc-html`）、动态页眉/页脚、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、正文以及全出血封底（`--back-cover`）统一合成到单个 PDF 文档中。
 - **企业级印章与水印**：内置倾斜平铺文字水印（`--watermark`）、透明 PNG 公章（`--stamp`，支持 `--stamp-pages last|first|all|1,3-5`）以及沿正文右边缘切分对齐的跨页**骑缝章**（`--paging-seal`）。
 - **WebAssembly 与内置 HTTP 服务**：支持编译至 `wasm32-unknown-unknown`（`crates/wkrs-wasm` 与零 CDN 浏览器示例 [`examples/wasm-demo/`](examples/wasm-demo/README.md)，详见 [WASM 浏览器指南](docs/WASM_GUIDE_ZH.md)），并内置功能完全对齐的 Axum HTTP 服务（`--serve`、`POST /render`、`GET /health`）。
 
@@ -122,12 +122,12 @@ make install
 | **布局** | CSS Flexbox、CSS Grid（`grid-template-columns`、`gap`）、HTML 表格（列宽、边框、斑马纹、跨页自动重复 `<thead>`） |
 | **视觉样式** | 圆角（`border-radius`，覆盖卡片、徽章、进度条与图片圆角裁剪）、背景填充、分边边框、文字与框体配色 |
 | **图片（`<img>`）** | 本地相对/绝对路径 PNG 与 JPEG（零解码读取头尺寸 + Krilla XObject 去重）、Base64 `data:image/{png,jpeg,jpg};base64,...`、CSS `object-fit`（`fill`/`contain`/`cover`/`none`/`scale-down`）、跨页原子不切断保护 |
-| **分页与组装** | 行级与表格行保护分页、`page-break-before: always` / `break-before: page`、`break-inside: avoid`、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、全出血 `--cover` / `--back-cover`、双遍 `--toc`（`--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`）、嵌套 `/Outlines` 书签 |
+| **分页与组装** | 行级与表格行保护分页、`page-break-before: always` / `break-before: page`、`break-inside: avoid`、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、全出血 `--cover` / `--back-cover`、双遍 `--toc`（`--toc-theme word\|modern\|classic\|executive\|minimal`、`--toc-subtitle`、`--toc-header-footer`、`--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`）、真实 `dotted`/`dashed` CSS 虚线/点划线边框、嵌套 `/Outlines` 书签 |
 | **企业级印章与水印** | 倾斜平铺文字水印（`--watermark*`）、透明 PNG 红色公章（`--stamp*`）、跨页右边缘对齐**骑缝章**（`--paging-seal*`） |
 | **页眉与页脚** | 批量排版动态 `--header-html` / `--footer-html` 与简写三栏横条（`{{page}}`、`{{total_pages}}`、`{{title}}`、`{{section}}`、`{{date}}`、`[page]`、`[topage]`、`[title]`、`[section]`） |
 | **图片导出** | 纯 Rust PNG/JPEG 光栅化（`--format`、`--dpi`、`--quality`、`--long-image`、`--page`、`POST /render-image`） |
 | **官方 SDK** | Go 1.22+（[`sdks/go/`](sdks/go/README.md)，纯标准库）· Java 11+（[`sdks/java/`](sdks/java/README.md)，零运行时依赖） |
-| **字体与多端目标** | 系统字体 + `--font-dir` 递归扫描 TTF/OTF/TTC/OTC，自动 CJK 子集化与 ToUnicode CMap 文本提取，原生 CLI/HTTP + `wasm32-unknown-unknown`（`crates/wkrs-wasm`，Release `.wasm` 约 `8.4 MB`） |
+| **字体与多端目标** | 系统字体 + `--font-dir` 递归扫描 TTF/OTF/TTC/OTC，自动 CJK 子集化与 ToUnicode CMap 文本提取，原生 CLI/HTTP + `wasm32-unknown-unknown`（`crates/wkrs-wasm`，`5.40 MiB` 原始 / `2.06 MiB` gzip-9 `.wasm`） |
 
 ## 基准测试与压测结果
 
@@ -166,9 +166,14 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--back-cover <HTML_FILE>` | — | 封底 HTML 文件路径（追加至正文后，全出血、零边距、无页眉/页脚） |
 | `--toc` | `false` | 从 `h1`–`h3` 自动生成目录页 |
 | `--toc-title <STRING>` | `目录` | 自动生成目录的顶部标题 |
+| `--toc-subtitle <STRING>` | — | 目录标题下方可选副标题（默认不输出，绝不注入多余的 `"CONTENTS"`） |
+| `--toc-theme <THEME>` | `word` | 内置目录主题：`word`（默认常规 Word 风）、`modern`、`classic`、`executive`、`minimal` |
 | `--toc-depth <1..=3>` | `3` | 纳入目录的最大标题层级（`1`..=`3`） |
-| `--toc-css <CSS_FILE>` | — | 追加到目录样式表的自定义 CSS 文件 |
-| `--toc-html <HTML_FILE>` | — | 自定义目录 HTML 模板（`{{toc_title}}`、`{{toc_items}}`） |
+| `--toc-css <CSS_FILE>` | — | 追加到所选目录主题样式表后的自定义 CSS 文件 |
+| `--toc-html <HTML_FILE>` | — | 自定义目录 HTML 模板（`{{toc_title}}`、`{{toc_subtitle}}`、`{{toc_items}}`） |
+| `--toc-header-footer` | `false` | 在目录页同时渲染页眉与页脚（`{{section}}` 取目录标题） |
+| `--toc-header-html <FILE>` | — | 目录页专用页眉 HTML（覆盖目录页的 `--header-html`） |
+| `--toc-footer-html <FILE>` | — | 目录页专用页脚 HTML（覆盖目录页的 `--footer-html`） |
 | `--header-html <HTML_FILE>` | — | 重复页眉 HTML 文件路径（渲染于上边距区域） |
 | `--footer-html <HTML_FILE>` | — | 重复页脚 HTML 文件路径（渲染于下边距区域） |
 | `--header-left <TEXT>` | — | 简写页眉左侧文本（未指定 `--header-html` 时生效） |
@@ -288,7 +293,7 @@ curl -X POST http://127.0.0.1:8080/render \
   -o out.pdf
 ```
 
-其他可选 JSON 字段：`toc_css`、`toc_html`、`header_html`、`footer_html`、`header_center`、`header_spacing`、`footer_left`、`footer_center`、`footer_spacing`、`page_offset`、`no_header_on_first_page`、`no_footer_on_first_page`、`watermark`、`watermark_{opacity,angle,size}`、`stamp_{base64,pages,width,right,bottom,opacity,angle}`、`paging_seal_{base64,width,y,opacity}`。边距与间距单位均为毫米。完整参数说明与迁移速查表见 [docs/USAGE_ZH.md](docs/USAGE_ZH.md)。
+其他可选 JSON 字段：`toc_subtitle`、`toc_theme`、`toc_css`、`toc_html`、`toc_header_footer`、`toc_header_html`、`toc_footer_html`、`header_html`、`footer_html`、`header_center`、`header_spacing`、`footer_left`、`footer_center`、`footer_spacing`、`page_offset`、`no_header_on_first_page`、`no_footer_on_first_page`、`watermark`、`watermark_{opacity,angle,size}`、`stamp_{base64,pages,width,right,bottom,opacity,angle}`、`paging_seal_{base64,width,y,opacity}`。边距与间距单位均为毫米。完整参数说明与迁移速查表见 [docs/USAGE_ZH.md](docs/USAGE_ZH.md)。
 
 ### 导出图片（`POST /render-image`）
 

@@ -83,7 +83,10 @@ pub fn load_image_src(src: &str, base_dir: Option<&Path>) -> Option<LoadedImage>
     let raw_bytes = if let Some(rest) = trimmed.strip_prefix("data:") {
         decode_data_uri(rest)?
     } else if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        warn!(src = trimmed, "skipping remote image URL (offline local/data-URI mode)");
+        warn!(
+            src = trimmed,
+            "skipping remote image URL (offline local/data-URI mode)"
+        );
         return None;
     } else {
         #[cfg(not(target_arch = "wasm32"))]
@@ -107,7 +110,10 @@ pub fn load_image_src(src: &str, base_dir: Option<&Path>) -> Option<LoadedImage>
         #[cfg(target_arch = "wasm32")]
         {
             let _ = base_dir;
-            warn!(src = trimmed, "local filesystem image loading is disabled on wasm32; use data: URIs");
+            warn!(
+                src = trimmed,
+                "local filesystem image loading is disabled on wasm32; use data: URIs"
+            );
             return None;
         }
     };
@@ -286,14 +292,32 @@ mod tests {
     #[test]
     fn computes_object_fit_contain_cover_and_scale_down() {
         // 100x100 square image inside a 200x100 wide box.
-        let (x, y, w, h) = compute_image_draw_rect(0.0, 0.0, 200.0, 100.0, 100.0, 100.0, ImageFit::Contain);
-        assert!((x - 50.0).abs() < 1e-3 && y.abs() < 1e-3 && (w - 100.0).abs() < 1e-3 && (h - 100.0).abs() < 1e-3);
+        let (x, y, w, h) =
+            compute_image_draw_rect(0.0, 0.0, 200.0, 100.0, 100.0, 100.0, ImageFit::Contain);
+        assert!(
+            (x - 50.0).abs() < 1e-3
+                && y.abs() < 1e-3
+                && (w - 100.0).abs() < 1e-3
+                && (h - 100.0).abs() < 1e-3
+        );
 
-        let (x, y, w, h) = compute_image_draw_rect(0.0, 0.0, 200.0, 100.0, 100.0, 100.0, ImageFit::Cover);
-        assert!(x.abs() < 1e-3 && (y + 50.0).abs() < 1e-3 && (w - 200.0).abs() < 1e-3 && (h - 200.0).abs() < 1e-3);
+        let (x, y, w, h) =
+            compute_image_draw_rect(0.0, 0.0, 200.0, 100.0, 100.0, 100.0, ImageFit::Cover);
+        assert!(
+            x.abs() < 1e-3
+                && (y + 50.0).abs() < 1e-3
+                && (w - 200.0).abs() < 1e-3
+                && (h - 200.0).abs() < 1e-3
+        );
 
         // 50x50 image inside 200x100 box: scale-down must NOT upscale beyond 50x50.
-        let (x, y, w, h) = compute_image_draw_rect(10.0, 20.0, 200.0, 100.0, 50.0, 50.0, ImageFit::ScaleDown);
-        assert!((x - 85.0).abs() < 1e-3 && (y - 45.0).abs() < 1e-3 && (w - 50.0).abs() < 1e-3 && (h - 50.0).abs() < 1e-3);
+        let (x, y, w, h) =
+            compute_image_draw_rect(10.0, 20.0, 200.0, 100.0, 50.0, 50.0, ImageFit::ScaleDown);
+        assert!(
+            (x - 85.0).abs() < 1e-3
+                && (y - 45.0).abs() < 1e-3
+                && (w - 50.0).abs() < 1e-3
+                && (h - 50.0).abs() < 1e-3
+        );
     }
 }

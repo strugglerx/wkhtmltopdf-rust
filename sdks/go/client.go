@@ -344,6 +344,12 @@ func (c *CLIClient) buildRenderPDFArgs(opts RenderOptions, tmpDir, inputPath, ou
 	if opts.TOCTitle != "" {
 		args = append(args, "--toc-title", opts.TOCTitle)
 	}
+	if opts.TOCSubtitle != "" {
+		args = append(args, "--toc-subtitle", opts.TOCSubtitle)
+	}
+	if opts.TOCTheme != "" {
+		args = append(args, "--toc-theme", strings.ToLower(opts.TOCTheme))
+	}
 	if opts.TOCDepth != 0 {
 		args = append(args, "--toc-depth", strconv.Itoa(int(opts.TOCDepth)))
 	}
@@ -360,6 +366,23 @@ func (c *CLIClient) buildRenderPDFArgs(opts RenderOptions, tmpDir, inputPath, ou
 			return nil, err
 		}
 		args = append(args, "--toc-html", p)
+	}
+	if opts.TOCHeaderFooter {
+		args = append(args, "--toc-header-footer")
+	}
+	if opts.TOCHeaderHTML != "" {
+		p, err := writeTemp("toc_header.html", opts.TOCHeaderHTML)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--toc-header-html", p)
+	}
+	if opts.TOCFooterHTML != "" {
+		p, err := writeTemp("toc_footer.html", opts.TOCFooterHTML)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--toc-footer-html", p)
 	}
 
 	if opts.HeaderHTML != "" {

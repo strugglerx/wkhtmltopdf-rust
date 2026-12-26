@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::Image as KrillaImage;
 use krilla::num::NormalizedF32;
 use krilla::outline::Outline;
 use krilla::page::PageSettings;
-use krilla::paint::{Fill, FillRule, Stroke};
+use krilla::paint::{Fill, FillRule, LineCap, Stroke, StrokeDash};
 use krilla::surface::Surface;
 use krilla::text::{GlyphId, KrillaGlyph};
 use krilla::{Data, Document};
@@ -18,8 +18,8 @@ use crate::engine::fonts::KrillaFontCache;
 use crate::engine::images::compute_image_draw_rect;
 use crate::engine::overlay::{paint_paging_seal, paint_stamp, paint_watermark};
 use crate::engine::{
-    ChromeBand, ComposedPage, DisplayItem, DocumentOverlays, ImageFormat, PaginatedDocument,
-    RenderOptions, Rgba, ShapedGlyph,
+    BorderStyle, ChromeBand, ComposedPage, DisplayItem, DocumentOverlays, ImageFormat,
+    PaginatedDocument, RenderOptions, Rgba, ShapedGlyph,
 };
 
 /// Cubic Bezier control point constant for quarter-circle rounded rectangle arcs.
@@ -240,13 +240,14 @@ fn paint_clipped_band(
                 w,
                 h,
                 widths,
+                styles,
                 radii,
                 colors,
             } => {
                 if *y + *h <= src_start_y || *y >= src_end_y {
                     continue;
                 }
-                draw_borders(surface, *x, *y, *w, *h, *widths, *radii, *colors);
+                draw_borders(surface, *x, *y, *w, *h, *widths, *styles, *radii, *colors);
             }
             DisplayItem::GlyphRun {
                 x,
@@ -395,10 +396,12 @@ fn draw_borders(
     w: f32,
     h: f32,
     widths: [f32; 4],
+    styles: [BorderStyle; 4],
     radii: [f32; 4],
     colors: [Rgba; 4],
 ) {
     let [top_w, right_w, bottom_w, left_w] = widths;
+    let [top_s, right_s, bottom_s, left_s] = styles;
     let [top_c, right_c, bottom_c, left_c] = colors;
 
     let uniform_width = (top_w - right_w).abs() < 0.05
@@ -406,9 +409,18 @@ fn draw_borders(
         && (top_w - left_w).abs() < 0.05
         && top_w > 0.01;
     let uniform_color = top_c == right_c && top_c == bottom_c && top_c == left_c;
+    let uniform_solid = matches!(
+        styles,
+        [
+            BorderStyle::Solid,
+            BorderStyle::Solid,
+            BorderStyle::Solid,
+            BorderStyle::Solid
+        ]
+    );
     let has_radius = radii.iter().any(|&r| r > 0.1);
 
-    if uniform_width && uniform_color && has_radius {
+    if uniform_width && uniform_color && uniform_solid && has_radius {
         if !top_c.is_visible() {
             return;
         }
@@ -430,26 +442,133 @@ fn draw_borders(
     }
 
     if top_w > 0.01 {
-        draw_filled_rect(surface, x, y, w, top_w, [0.0; 4], top_c);
+        draw_border_edge(
+            surface,
+            x,
+            y + top_w * 0.5,
+            x + w,
+            y + top_w * 0.5,
+            top_w,
+            top_s,
+            top_c,
+            true,
+        );
     }
     if right_w > 0.01 {
-        draw_filled_rect(surface, x + w - right_w, y, right_w, h, [0.0; 4], right_c);
+        draw_border_edge(
+            surface,
+            x + w - right_w * 0.5,
+            y,
+            x + w - right_w * 0.5,
+            y + h,
+            right_w,
+            right_s,
+            right_c,
+            false,
+        );
     }
     if bottom_w > 0.01 {
-        draw_filled_rect(surface, x, y + h - bottom_w, w, bottom_w, [0.0; 4], bottom_c);
+        draw_border_edge(
+            surface,
+            x,
+            y + h - bottom_w * 0.5,
+            x + w,
+            y + h - bottom_w * 0.5,
+            bottom_w,
+            bottom_s,
+            bottom_c,
+            true,
+        );
     }
     if left_w > 0.01 {
-        draw_filled_rect(surface, x, y, left_w, h, [0.0; 4], left_c);
+        draw_border_edge(
+            surface,
+            x + left_w * 0.5,
+            y,
+            x + left_w * 0.5,
+            y + h,
+            left_w,
+            left_s,
+            left_c,
+            false,
+        );
     }
 }
 
-fn build_rect_path(
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    radii: [f32; 4],
-) -> Option<krilla::geom::Path> {
+#[allow(clippy::too_many_arguments)]
+fn draw_border_edge(
+    surface: &mut Surface,
+    x1: f32,
+    y1: f32,
+    x2: f32,
+    y2: f32,
+    width: f32,
+    style: BorderStyle,
+    color: Rgba,
+    horizontal: bool,
+) {
+    if !color.is_visible() || width <= 0.01 {
+        return;
+    }
+    match style {
+        BorderStyle::Solid => {
+            if horizontal {
+                draw_filled_rect(
+                    surface,
+                    x1,
+                    y1 - width * 0.5,
+                    x2 - x1,
+                    width,
+                    [0.0; 4],
+                    color,
+                );
+            } else {
+                draw_filled_rect(
+                    surface,
+                    x1 - width * 0.5,
+                    y1,
+                    width,
+                    y2 - y1,
+                    [0.0; 4],
+                    color,
+                );
+            }
+        }
+        BorderStyle::Dotted | BorderStyle::Dashed => {
+            let mut pb = PathBuilder::new();
+            pb.move_to(x1, y1);
+            pb.line_to(x2, y2);
+            let Some(path) = pb.finish() else {
+                return;
+            };
+            let (dash_array, line_cap) = match style {
+                BorderStyle::Dotted => {
+                    (vec![width.max(0.9), (width * 2.4).max(2.6)], LineCap::Round)
+                }
+                BorderStyle::Dashed => (
+                    vec![(width * 3.5).max(3.0), (width * 2.0).max(2.0)],
+                    LineCap::Butt,
+                ),
+                BorderStyle::Solid => unreachable!(),
+            };
+            surface.set_fill(None);
+            surface.set_stroke(Some(Stroke {
+                paint: rgb::Color::new(color.r, color.g, color.b).into(),
+                width,
+                line_cap,
+                opacity: NormalizedF32::new(color.a).unwrap_or(NormalizedF32::ONE),
+                dash: Some(StrokeDash {
+                    array: dash_array,
+                    offset: 0.0,
+                }),
+                ..Default::default()
+            }));
+            surface.draw_path(&path);
+        }
+    }
+}
+
+fn build_rect_path(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> Option<krilla::geom::Path> {
     if w <= 0.0 || h <= 0.0 {
         return None;
     }

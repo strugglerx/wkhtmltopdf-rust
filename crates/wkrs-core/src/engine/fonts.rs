@@ -3,8 +3,8 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use blitz_dom::FontContext;
-use krilla::text::Font;
 use krilla::Data;
+use krilla::text::Font;
 use parley::fontique::{
     Blob, Collection, CollectionOptions, FamilyId, GenericFamily, SourceCache, SourceCacheOptions,
 };
@@ -173,7 +173,12 @@ fn register_font_directory(font_ctx: &mut FontContext, dir: &Path) {
         let is_font = path
             .extension()
             .and_then(|e| e.to_str())
-            .map(|ext| matches!(ext.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc" | "otc"))
+            .map(|ext| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "ttf" | "otf" | "ttc" | "otc"
+                )
+            })
             .unwrap_or(false);
         if is_font {
             register_font_file(font_ctx, &path);
@@ -286,6 +291,9 @@ mod tests {
             .iter()
             .filter(|i| matches!(i, DisplayItem::GlyphRun { glyphs, .. } if !glyphs.is_empty()))
             .count();
-        assert!(glyph_runs > 0, "expected non-empty GlyphRun with generic fallback font");
+        assert!(
+            glyph_runs > 0,
+            "expected non-empty GlyphRun with generic fallback font"
+        );
     }
 }

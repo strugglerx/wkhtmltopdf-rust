@@ -29,12 +29,12 @@ wasm-pack --version
 
 ## 2. Build the WASM Package
 
-Build the optimized **release** WebAssembly bundle (`--release` is essential; unoptimized debug `.wasm` builds from `stylo` + `icu_*` + `krilla` include huge debug info):
+Build the size-optimized **wasm-release** WebAssembly bundle (`--profile wasm-release` uses `opt-level = "z"`, `panic = "abort"`, LTO, and `wasm-opt -Oz`, producing a **`5.40 MiB` raw / `2.06 MiB` gzip-9** `.wasm` module):
 
 ```bash
 make wasm-build
 # equivalent:
-wasm-pack build crates/wkrs-wasm --target web --release
+wasm-pack build crates/wkrs-wasm --target web --profile wasm-release
 ```
 
 Generated output lives in `crates/wkrs-wasm/pkg/`:
@@ -149,5 +149,5 @@ Supported `options` JSON keys in `wkrs-wasm`:
 | `Failed to fetch ../../crates/wkrs-wasm/pkg/wkrs_wasm.js` | Server started inside `examples/wasm-demo/` instead of repo root, or `pkg/` not built yet | Run `make wasm-build` and start `make wasm-demo` from the repository root |
 | Worker blocked / CORS error | Opened `index.html` via `file://` | Always open `http://localhost:8080/examples/wasm-demo/` |
 | Chinese text renders blank / tofu boxes | Built-in font failed to load or character is outside the 4,691-codepoint subset | Verify you served the repo root (`make wasm-demo`) so `./fonts/noto-sans-sc-subset.ttf` loads, or attach a full local `.ttf`/`.otf`/`.ttc` CJK font (Section 4) |
-| Huge `.wasm` file (~100+ MB) | Built in debug mode instead of `--release` | Rebuild with `wasm-pack build crates/wkrs-wasm --target web --release` |
+| Huge `.wasm` file (~100+ MB) | Built in debug mode instead of `--profile wasm-release` | Rebuild with `make wasm-build` (`wasm-pack build crates/wkrs-wasm --target web --profile wasm-release`) |
 | Slow initial font fetch / high tab memory | Full system `.ttc` collection (50+ MB) loaded over HTTP | Subset your CJK font (e.g. with `pyftsubset` / `fonttools`) and cache it in IndexedDB or Cache API |

@@ -4,7 +4,7 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::engine::fonts::SharedFontState;
-use crate::engine::{mm_to_pt, ChromeBand, Margins, RenderOptions};
+use crate::engine::{ChromeBand, Margins, RenderOptions, mm_to_pt};
 
 /// Configuration for running page headers and footers.
 #[derive(Debug, Clone)]
@@ -292,9 +292,7 @@ fn layout_batched_bands(
     let (head_styles, body_template) = split_template_head_and_body(template);
 
     let mut combined = String::with_capacity(template.len() + active_indices.len() * 256);
-    combined.push_str(
-        "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\" />",
-    );
+    combined.push_str("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\" />");
     combined.push_str(&head_styles);
     combined.push_str(
         "<style>html,body{margin:0!important;padding:0!important;}.wkrs-chrome-slot{width:100%;display:block;}</style></head><body>",

@@ -2,4 +2,4 @@ pub mod engine;
 pub mod pipeline;
 pub mod types;
 
-pub use types::{mm_to_pt, Orientation, PageSize};
+pub use types::{Orientation, PageSize, TocTheme, mm_to_pt};

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
@@ -169,7 +169,7 @@ fn encode_rgba_jpeg(rgba: &[u8], width: u32, height: u32, quality: u8) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{render_html_to_pdf, RenderOptions};
+    use crate::engine::{RenderOptions, render_html_to_pdf};
 
     #[test]
     fn rasterizes_html_to_valid_png_and_jpeg_at_target_dpi() {

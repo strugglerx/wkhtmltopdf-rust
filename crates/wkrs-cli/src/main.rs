@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::Parser;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -10,11 +10,11 @@ use tracing_subscriber::EnvFilter;
 use wkrs_cli::cli::{Cli, CliOutputFormat};
 use wkrs_cli::server;
 use wkrs_core::engine::chrome::ChromeConfig;
-use wkrs_core::engine::raster::{rasterize_pdf_pages, OutputImageFormat, RasterOptions};
+use wkrs_core::engine::raster::{OutputImageFormat, RasterOptions, rasterize_pdf_pages};
 use wkrs_core::engine::{
-    mm_to_pt, Margins, PagingSealConfig, RenderOptions, StampConfig, StampPageSpec, WatermarkConfig,
+    Margins, PagingSealConfig, RenderOptions, StampConfig, StampPageSpec, WatermarkConfig, mm_to_pt,
 };
-use wkrs_core::pipeline::{render_document, render_long_image_pdf, DocumentPipelineRequest};
+use wkrs_core::pipeline::{DocumentPipelineRequest, render_document, render_long_image_pdf};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -83,6 +83,16 @@ async fn main() -> Result<()> {
         .as_deref()
         .map(|p| read_text_file(p, "TOC HTML template"))
         .transpose()?;
+    let toc_header_html = cli
+        .toc_header_html
+        .as_deref()
+        .map(|p| read_text_file(p, "TOC header HTML"))
+        .transpose()?;
+    let toc_footer_html = cli
+        .toc_footer_html
+        .as_deref()
+        .map(|p| read_text_file(p, "TOC footer HTML"))
+        .transpose()?;
     let header_html = cli
         .header_html
         .as_deref()
@@ -145,9 +155,14 @@ async fn main() -> Result<()> {
         back_cover_html,
         toc: cli.toc,
         toc_title: cli.toc_title,
+        toc_subtitle: cli.toc_subtitle,
+        toc_theme: cli.toc_theme.into(),
         toc_depth: cli.toc_depth,
         toc_css,
         toc_html,
+        toc_header_footer: cli.toc_header_footer,
+        toc_header_html,
+        toc_footer_html,
         options,
         chrome: ChromeConfig {
             header_html,
@@ -176,15 +191,15 @@ async fn main() -> Result<()> {
     if let Some(parent) = output_path.parent()
         && !parent.as_os_str().is_empty()
     {
-        fs::create_dir_all(parent).with_context(|| {
-            format!("failed to create output directory: {}", parent.display())
-        })?;
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create output directory: {}", parent.display()))?;
     }
 
     match output_format {
         CliOutputFormat::Pdf => {
-            let pdf_bytes = render_document(&request)
-                .with_context(|| format!("failed to render HTML to PDF: {}", input_path.display()))?;
+            let pdf_bytes = render_document(&request).with_context(|| {
+                format!("failed to render HTML to PDF: {}", input_path.display())
+            })?;
             fs::write(output_path, &pdf_bytes).with_context(|| {
                 format!("failed to write output PDF file: {}", output_path.display())
             })?;
@@ -204,11 +219,17 @@ async fn main() -> Result<()> {
 
             let pdf_bytes = if cli.long_image {
                 render_long_image_pdf(&request).with_context(|| {
-                    format!("failed to render long-image layout: {}", input_path.display())
+                    format!(
+                        "failed to render long-image layout: {}",
+                        input_path.display()
+                    )
                 })?
             } else {
                 render_document(&request).with_context(|| {
-                    format!("failed to render HTML to PDF for rasterization: {}", input_path.display())
+                    format!(
+                        "failed to render HTML to PDF for rasterization: {}",
+                        input_path.display()
+                    )
                 })?
             };
 
@@ -234,7 +255,8 @@ async fn main() -> Result<()> {
                 );
             } else {
                 for page in &pages {
-                    let page_path = numbered_page_path(output_path, page.page_number, img_fmt.extension());
+                    let page_path =
+                        numbered_page_path(output_path, page.page_number, img_fmt.extension());
                     fs::write(&page_path, &page.bytes).with_context(|| {
                         format!("failed to write output image page: {}", page_path.display())
                     })?;
@@ -273,10 +295,7 @@ fn resolve_output_format(explicit: Option<CliOutputFormat>, output_path: &Path) 
 
 fn numbered_page_path(base: &Path, page_num: usize, fallback_ext: &str) -> PathBuf {
     let parent = base.parent().unwrap_or_else(|| Path::new(""));
-    let stem = base
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("page");
+    let stem = base.file_stem().and_then(|s| s.to_str()).unwrap_or("page");
     let ext = base
         .extension()
         .and_then(|e| e.to_str())

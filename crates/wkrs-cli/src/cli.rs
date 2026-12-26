@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
-use wkrs_core::{Orientation, PageSize};
+use wkrs_core::{Orientation, PageSize, TocTheme};
 
 /// Pure-Rust HTML/CSS to Vector PDF rendering engine (`wkrs`).
 #[derive(Debug, Parser)]
@@ -35,6 +35,14 @@ pub struct Cli {
     #[arg(long, default_value = "目录")]
     pub toc_title: String,
 
+    /// Optional subtitle displayed below the Table of Contents title (omitted by default)
+    #[arg(long, value_name = "TEXT")]
+    pub toc_subtitle: Option<String>,
+
+    /// Built-in visual theme for the generated Table of Contents
+    #[arg(long, value_enum, default_value_t = CliTocTheme::Word)]
+    pub toc_theme: CliTocTheme,
+
     /// Maximum heading depth included in the Table of Contents (1..=3)
     #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(1..=3))]
     pub toc_depth: u8,
@@ -46,6 +54,18 @@ pub struct Cli {
     /// Custom TOC HTML template file supporting {{toc_title}} and {{toc_items}} placeholders
     #[arg(long, value_name = "HTML_FILE")]
     pub toc_html: Option<PathBuf>,
+
+    /// Render the configured running header/footer on Table of Contents pages as well
+    #[arg(long)]
+    pub toc_header_footer: bool,
+
+    /// Optional custom running header HTML file used only on TOC pages (implies --toc-header-footer)
+    #[arg(long, value_name = "HTML_FILE")]
+    pub toc_header_html: Option<PathBuf>,
+
+    /// Optional custom running footer HTML file used only on TOC pages (implies --toc-header-footer)
+    #[arg(long, value_name = "HTML_FILE")]
+    pub toc_footer_html: Option<PathBuf>,
 
     /// Optional repeating header HTML file
     #[arg(long, value_name = "HTML_FILE")]
@@ -253,6 +273,27 @@ impl From<CliPageSize> for PageSize {
             CliPageSize::Legal => PageSize::Legal,
             CliPageSize::A3 => PageSize::A3,
             CliPageSize::A5 => PageSize::A5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CliTocTheme {
+    Word,
+    Modern,
+    Classic,
+    Executive,
+    Minimal,
+}
+
+impl From<CliTocTheme> for TocTheme {
+    fn from(v: CliTocTheme) -> Self {
+        match v {
+            CliTocTheme::Word => TocTheme::Word,
+            CliTocTheme::Modern => TocTheme::Modern,
+            CliTocTheme::Classic => TocTheme::Classic,
+            CliTocTheme::Executive => TocTheme::Executive,
+            CliTocTheme::Minimal => TocTheme::Minimal,
         }
     }
 }

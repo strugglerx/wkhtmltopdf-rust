@@ -59,11 +59,16 @@ type RenderOptions struct {
 	CoverHTML     string `json:"cover_html,omitempty"`
 	BackCoverHTML string `json:"back_cover_html,omitempty"`
 
-	TOC      bool   `json:"toc,omitempty"`
-	TOCTitle string `json:"toc_title,omitempty"`
-	TOCDepth uint8  `json:"toc_depth,omitempty"`
-	TOCCSS   string `json:"toc_css,omitempty"`
-	TOCHTML  string `json:"toc_html,omitempty"`
+	TOC         bool   `json:"toc,omitempty"`
+	TOCTitle    string `json:"toc_title,omitempty"`
+	TOCSubtitle string `json:"toc_subtitle,omitempty"`
+	TOCTheme    string `json:"toc_theme,omitempty"`
+	TOCDepth    uint8  `json:"toc_depth,omitempty"`
+	TOCCSS          string `json:"toc_css,omitempty"`
+	TOCHTML         string `json:"toc_html,omitempty"`
+	TOCHeaderFooter bool   `json:"toc_header_footer,omitempty"`
+	TOCHeaderHTML   string `json:"toc_header_html,omitempty"`
+	TOCFooterHTML   string `json:"toc_footer_html,omitempty"`
 
 	HeaderHTML    string   `json:"header_html,omitempty"`
 	FooterHTML    string   `json:"footer_html,omitempty"`

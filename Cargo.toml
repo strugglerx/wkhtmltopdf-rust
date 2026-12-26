@@ -18,3 +18,11 @@ homepage = "https://github.com/strugglerx/wkhtmltopdf-rust"
 lto = true
 codegen-units = 1
 strip = true
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = false

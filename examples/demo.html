@@ -251,7 +251,7 @@
   </style>
 </head>
 <body>
-  <h1>1. 执行摘要与架构演进 (Executive Summary)</h1>
+  <h1>1. 执行摘要与架构演进</h1>
   <p>
     <strong>wkhtmltopdf-rust (wkrs)</strong> 是一套面向企业级电子合同、政企评估报告与高并发账单导出的纯 Rust HTML/CSS 矢量 PDF 渲染引擎。
     相比传统依赖 QtWebKit 且已归档停更的 <code>wkhtmltopdf</code>，以及动辄 300MB+ 镜像体积与高内存占用的 Headless Chromium，wkrs 通过模块化纯 Rust 渲染管线实现了极速冷启动、单二进制交付与精准的中文排版保真度。
@@ -317,7 +317,7 @@
     在多段文档装配阶段（封面 + 目录 + 正文），wkrs 通过统一的 <code>KrillaFontCache</code> 在单个 <code>krilla::Document</code> 中完成全部页面绘制与一次字体子集化，既消除了合并多个 PDF 造成的重复字库膨胀，又原生注入了支持 PDF 阅读器侧边栏跳转的嵌套书签大纲（<code>/Outlines</code>）。
   </div>
 
-  <h1>2. 全链路模块验收明细表 (Cross-Page Table Showcase)</h1>
+  <h1>2. 全链路模块验收明细表</h1>
   <h2>2.1 跨页自动重复表头验证</h2>
   <p>
     在企业财务对账单、审计清单与系统验收矩阵中，长表格经常横跨多个物理页面。下表包含 16 项完整工程验收指标，用于实测跨页行防截断以及在续页顶部自动重复渲染 <code>&lt;thead&gt;</code> 表头的能力：
@@ -449,7 +449,7 @@
     </tbody>
   </table>
 
-  <h1 class="chapter-break">3. 生产部署指南与质量结论 (Deployment &amp; Conclusion)</h1>
+  <h1 class="chapter-break">3. 生产部署指南与质量结论</h1>
   <h2>3.1 CLI 与 HTTP 微服务双模交付</h2>
   <p>
     本章节通过 CSS <code>page-break-before: always</code> 强制开启新页，演示章节换页控制与页眉 <code>{{section}}</code> 自动切换。

@@ -73,9 +73,14 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--back-cover <HTML_FILE>` | — | Back cover HTML file appended after body (full-bleed, zero margins, no header/footer) |
 | `--toc` | `false` | Generate an automatic Table of Contents from `h1`–`h3` headings |
 | `--toc-title <STRING>` | `目录` | Heading text displayed at the top of the generated Table of Contents |
+| `--toc-subtitle <STRING>` | — | Optional subtitle rendered below the TOC title (omitted by default; no unsolicited `"CONTENTS"` kicker) |
+| `--toc-theme <THEME>` | `word` | Built-in TOC theme: `word` (default), `modern`, `classic`, `executive`, or `minimal` |
 | `--toc-depth <1..=3>` | `3` | Maximum heading depth included in the Table of Contents (`1`, `2`, or `3`) |
-| `--toc-css <CSS_FILE>` | — | Custom CSS file appended to the TOC `<style>` block (or injected into `<head>` when using `--toc-html`) |
-| `--toc-html <HTML_FILE>` | — | Custom TOC HTML template supporting `{{toc_title}}` and `{{toc_items}}` placeholders |
+| `--toc-css <CSS_FILE>` | — | Custom CSS file appended after the chosen TOC theme `<style>` block (or injected into `<head>` when using `--toc-html`) |
+| `--toc-html <HTML_FILE>` | — | Custom TOC HTML template supporting `{{toc_title}}`, `{{toc_subtitle}}`, and `{{toc_items}}` placeholders |
+| `--toc-header-footer` | `false` | Render the document's running header/footer on TOC pages as well (`{{section}}` = TOC title) |
+| `--toc-header-html <HTML_FILE>` | — | Custom running header HTML specifically for TOC pages (implies header on TOC pages) |
+| `--toc-footer-html <HTML_FILE>` | — | Custom running footer HTML specifically for TOC pages (implies footer on TOC pages) |
 
 ### Running Headers & Footers
 
@@ -239,25 +244,37 @@ Shorthand flags generate a 3-column Flexbox bar (`.chrome-bar` with `.chrome-lef
 
 ---
 
-## 4. Customizing Auto-TOC (`--toc`, `--toc-depth`, `--toc-css`, `--toc-html`)
+## 4. Customizing Auto-TOC (`--toc`, `--toc-theme`, `--toc-subtitle`, `--toc-header-footer`, `--toc-css`, `--toc-html`)
 
 `wkrs` computes body pagination first, extracts every `h1`–`h3` heading with its exact body page number (`page + page_offset`), generates the TOC HTML, paginates it, and inserts it between the front cover and body. Nested PDF outline bookmarks (`h1` → `h2` → `h3`) are also injected automatically pointing to the final 0-indexed physical PDF pages.
 
+### Built-in TOC Themes (`--toc-theme`)
+
+| Theme | Visual Style |
+| --- | --- |
+| `word` *(default)* | Authentic Microsoft Word / formal Chinese publication TOC — centered bold black title, zero banners/boxes/pills, pure charcoal ink, real vector dotted leaders (`StrokeDash`), right-aligned page numbers |
+| `modern` | Editorial business style — clean left indigo accent bar beside the title, subtle divider line, bold navy `h1`, dotted leaders, accent page numbers |
+| `classic` | Traditional book style — centered title with double horizontal rule, dark ink hierarchy, classic dotted leaders |
+| `executive` | Annual report / corporate deck style — deep navy header banner (pure title + optional `--toc-subtitle`), tinted `h1` rows with rounded page-number pills |
+| `minimal` | Swiss minimalist style — generous whitespace, ultra-thin hairlines, no dot leaders, crisp right-aligned numerals |
+
+Pass `--toc-header-footer` (or `--toc-header-html` / `--toc-footer-html`) if you also want running headers/footers on TOC pages (`{{section}}` evaluates to `--toc-title` and `{{page}}`/`{{total_pages}}` track TOC pages).
+
 ### Default TOC CSS Classes
 
-Override any of these classes using `--toc-css custom-toc.css`:
+Override any of these classes on top of any built-in theme using `--toc-css custom-toc.css`:
 
 | Class | Role |
 | --- | --- |
-| `.toc-header` | Wrapper around the TOC kicker and title |
-| `.toc-kicker` | Small uppercase label above the title (`CONTENTS`) |
+| `.toc-header` | Wrapper around the TOC title and optional subtitle |
 | `.toc-title` | Main TOC `<h1>` title (`--toc-title`) |
+| `.toc-subtitle` | Optional subtitle rendered only when `--toc-subtitle` is set |
 | `.toc-row` | Flex row container for each heading entry |
-| `.lvl-1` | Row modifier for `<h1>` entries (bold, larger, top gap) |
-| `.lvl-2` | Row modifier for `<h2>` entries (`padding-left: 18px`) |
-| `.lvl-3` | Row modifier for `<h3>` entries (`padding-left: 36px`) |
+| `.lvl-1` | Row modifier for `<h1>` entries |
+| `.lvl-2` | Row modifier for `<h2>` entries (indented) |
+| `.lvl-3` | Row modifier for `<h3>` entries (double-indented) |
 | `.toc-label` | Heading title text (`flex-shrink: 0`) |
-| `.toc-leader` | Dotted leader line (`flex: 1; border-bottom: 1px dotted #94a3b8`) |
+| `.toc-leader` | Vector dotted leader line (`flex: 1; border-bottom: 1pt dotted ...`) |
 | `.toc-page` | Right-aligned page number (`flex-shrink: 0`) |
 
 Example `custom-toc.css`:
@@ -484,9 +501,14 @@ All fields except `html` are optional:
 | `back_cover_html` | `string` | `null` | Full-bleed back cover HTML |
 | `toc` | `bool` | `false` | Enable automatic Table of Contents |
 | `toc_title` | `string` | `"目录"` | TOC title text |
+| `toc_subtitle` | `string` | `null` | Optional subtitle below TOC title |
+| `toc_theme` | `string` | `"word"` | Built-in TOC theme: `"word"`, `"modern"`, `"classic"`, `"executive"`, `"minimal"` |
 | `toc_depth` | `u8` (`1..=3`) | `3` | Maximum heading depth in TOC (clamped to `1..=3`) |
-| `toc_css` | `string` | `null` | Custom CSS appended to TOC stylesheet |
-| `toc_html` | `string` | `null` | Custom TOC HTML template (`{{toc_title}}`, `{{toc_items}}`) |
+| `toc_css` | `string` | `null` | Custom CSS appended after TOC theme stylesheet |
+| `toc_html` | `string` | `null` | Custom TOC HTML template (`{{toc_title}}`, `{{toc_subtitle}}`, `{{toc_items}}`) |
+| `toc_header_footer` | `bool` | `false` | Also render running header/footer on TOC pages |
+| `toc_header_html` | `string` | `null` | Custom header HTML specifically for TOC pages |
+| `toc_footer_html` | `string` | `null` | Custom footer HTML specifically for TOC pages |
 | `header_html` | `string` | `null` | Custom running header HTML template |
 | `footer_html` | `string` | `null` | Custom running footer HTML template |
 | `header_left` | `string` | `null` | Shorthand header left slot |

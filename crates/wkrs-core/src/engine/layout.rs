@@ -13,10 +13,10 @@ use parley::layout::PositionedLayoutItem;
 use tracing::debug;
 
 use crate::engine::fonts::SharedFontState;
-use crate::engine::images::{load_image_src, ImageFit, LoadedImage};
+use crate::engine::images::{ImageFit, LoadedImage, load_image_src};
 use crate::engine::{
-    DisplayItem, DisplayList, FontHandle, HeadingAnchor, RenderOptions, RepeatingHeader, Rgba,
-    ShapedGlyph,
+    BorderStyle, DisplayItem, DisplayList, FontHandle, HeadingAnchor, RenderOptions,
+    RepeatingHeader, Rgba, ShapedGlyph,
 };
 
 /// Standard CSS px (96 DPI) to PDF pt (72 DPI) conversion factor.
@@ -36,7 +36,14 @@ struct TableCapture {
 }
 
 impl TableCapture {
-    fn collapse_border_widths(&mut self, x: f32, y: f32, w: f32, h: f32, mut widths: [f32; 4]) -> [f32; 4] {
+    fn collapse_border_widths(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        mut widths: [f32; 4],
+    ) -> [f32; 4] {
         if !self.border_collapse {
             return widths;
         }
@@ -86,7 +93,9 @@ fn is_edge_covered(edges: &[(f32, f32, f32)], axis: f32, start: f32, end: f32) -
     }
     let mut intervals: Vec<(f32, f32)> = edges
         .iter()
-        .filter(|(a, s, e)| (*a - axis).abs() <= AXIS_TOL && *e > start - SPAN_TOL && *s < end + SPAN_TOL)
+        .filter(|(a, s, e)| {
+            (*a - axis).abs() <= AXIS_TOL && *e > start - SPAN_TOL && *s < end + SPAN_TOL
+        })
         .map(|(_, s, e)| (*s, *e))
         .collect();
     if intervals.is_empty() {
@@ -181,7 +190,13 @@ impl PageBreakRules {
         sel.eq_ignore_ascii_case(tag)
     }
 
-    fn has_break_before(&self, tag: &str, classes: &[&str], id: Option<&str>, inline_style: Option<&str>) -> bool {
+    fn has_break_before(
+        &self,
+        tag: &str,
+        classes: &[&str],
+        id: Option<&str>,
+        inline_style: Option<&str>,
+    ) -> bool {
         if let Some(style) = inline_style {
             let s = style.to_ascii_lowercase();
             if (s.contains("page-break-before") && (s.contains("always") || s.contains("page")))
@@ -195,10 +210,18 @@ impl PageBreakRules {
             .any(|sel| Self::matches_element(sel, tag, classes, id))
     }
 
-    fn has_break_inside_avoid(&self, tag: &str, classes: &[&str], id: Option<&str>, inline_style: Option<&str>) -> bool {
+    fn has_break_inside_avoid(
+        &self,
+        tag: &str,
+        classes: &[&str],
+        id: Option<&str>,
+        inline_style: Option<&str>,
+    ) -> bool {
         if let Some(style) = inline_style {
             let s = style.to_ascii_lowercase();
-            if (s.contains("break-inside") || s.contains("page-break-inside")) && s.contains("avoid") {
+            if (s.contains("break-inside") || s.contains("page-break-inside"))
+                && s.contains("avoid")
+            {
                 return true;
             }
         }
@@ -377,11 +400,7 @@ pub fn layout_chrome_slots(
         let slot_layout = node.final_layout;
         let slot_h_pt = (slot_layout.size.height * PT_PER_PX).max(1.0);
         // Offset parent coordinates by `-slot_layout.location` so the slot renders at (0, 0).
-        let mut ctx = WalkContext::new(
-            fonts,
-            PageBreakRules::from_html(""),
-            node_images.clone(),
-        );
+        let mut ctx = WalkContext::new(fonts, PageBreakRules::from_html(""), node_images.clone());
         collect_node(
             &doc,
             node_id,
@@ -441,6 +460,7 @@ fn collect_node(
     let mut opacity = inherited_opacity;
     let mut bg_color: Option<Rgba> = None;
     let mut border_colors = [Rgba::BLACK; 4];
+    let mut border_styles = [BorderStyle::Solid; 4];
     let mut radii = [0.0_f32; 4];
     let mut fallback_text_color = Rgba::BLACK;
     let mut object_fit = ImageFit::Fill;
@@ -459,8 +479,8 @@ fn collect_node(
         }
 
         object_fit = parse_object_fit(&format!("{:?}", styles.get_position().object_fit));
-        is_border_collapse =
-            format!("{:?}", styles.get_inherited_table().border_collapse).eq_ignore_ascii_case("Collapse");
+        is_border_collapse = format!("{:?}", styles.get_inherited_table().border_collapse)
+            .eq_ignore_ascii_case("Collapse");
 
         let bg = styles.resolve_color(&styles.get_background().background_color);
         let bg_rgba = abs_color_to_rgba(bg.raw_components(), opacity);
@@ -469,6 +489,12 @@ fn collect_node(
         }
 
         let border_style = styles.get_border();
+        border_styles = [
+            parse_border_style(&format!("{:?}", border_style.border_top_style)),
+            parse_border_style(&format!("{:?}", border_style.border_right_style)),
+            parse_border_style(&format!("{:?}", border_style.border_bottom_style)),
+            parse_border_style(&format!("{:?}", border_style.border_left_style)),
+        ];
         border_colors = [
             abs_color_to_rgba(
                 styles
@@ -508,16 +534,34 @@ fn collect_node(
 
     if let NodeData::Element(el) = &node.data {
         let tag = el.name.local.as_ref();
-        let class_attr = el.attrs().iter().find(|a| a.name.local.as_ref() == "class").map(|a| a.value.as_str());
+        let class_attr = el
+            .attrs()
+            .iter()
+            .find(|a| a.name.local.as_ref() == "class")
+            .map(|a| a.value.as_str());
         let classes: Vec<&str> = class_attr
             .map(|c| c.split_whitespace().collect())
             .unwrap_or_default();
-        let id_attr = el.attrs().iter().find(|a| a.name.local.as_ref() == "id").map(|a| a.value.as_str());
-        let style_attr = el.attrs().iter().find(|a| a.name.local.as_ref() == "style").map(|a| a.value.as_str());
-        if ctx.break_rules.has_break_before(tag, &classes, id_attr, style_attr) {
+        let id_attr = el
+            .attrs()
+            .iter()
+            .find(|a| a.name.local.as_ref() == "id")
+            .map(|a| a.value.as_str());
+        let style_attr = el
+            .attrs()
+            .iter()
+            .find(|a| a.name.local.as_ref() == "style")
+            .map(|a| a.value.as_str());
+        if ctx
+            .break_rules
+            .has_break_before(tag, &classes, id_attr, style_attr)
+        {
             force_break_before = true;
         }
-        if ctx.break_rules.has_break_inside_avoid(tag, &classes, id_attr, style_attr) {
+        if ctx
+            .break_rules
+            .has_break_inside_avoid(tag, &classes, id_attr, style_attr)
+        {
             avoid_break_inside = true;
         }
     }
@@ -577,14 +621,20 @@ fn collect_node(
         if let Some(img) = ctx.node_images.get(&node_id).cloned() {
             let content_x_pt = (abs_x_px + layout.border.left + layout.padding.left) * PT_PER_PX;
             let content_y_pt = (abs_y_px + layout.border.top + layout.padding.top) * PT_PER_PX;
-            let content_w_pt =
-                (w_px - layout.border.left - layout.border.right - layout.padding.left - layout.padding.right)
-                    .max(0.0)
-                    * PT_PER_PX;
-            let content_h_pt =
-                (h_px - layout.border.top - layout.border.bottom - layout.padding.top - layout.padding.bottom)
-                    .max(0.0)
-                    * PT_PER_PX;
+            let content_w_pt = (w_px
+                - layout.border.left
+                - layout.border.right
+                - layout.padding.left
+                - layout.padding.right)
+                .max(0.0)
+                * PT_PER_PX;
+            let content_h_pt = (h_px
+                - layout.border.top
+                - layout.border.bottom
+                - layout.padding.top
+                - layout.padding.bottom)
+                .max(0.0)
+                * PT_PER_PX;
             if content_w_pt > 0.5 && content_h_pt > 0.5 {
                 ctx.keep_together.push((y_pt, y_pt + h_pt));
                 ctx.push_item(DisplayItem::Image {
@@ -620,6 +670,7 @@ fn collect_node(
                 w: w_pt,
                 h: h_pt,
                 widths,
+                styles: border_styles,
                 radii,
                 colors: border_colors,
             });
@@ -802,13 +853,17 @@ where
     // without taking a direct `stylo` crate dependency.
     let dbg = format!("{lp:?}");
     if let Some(rest) = dbg.strip_prefix("Length(")
-        && let Some(num_str) = rest.split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-').find(|s| !s.is_empty())
+        && let Some(num_str) = rest
+            .split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
+            .find(|s| !s.is_empty())
         && let Ok(px) = num_str.parse::<f32>()
     {
         return (px * PT_PER_PX).max(0.0);
     }
     if let Some(rest) = dbg.strip_prefix("Percentage(")
-        && let Some(num_str) = rest.split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-').find(|s| !s.is_empty())
+        && let Some(num_str) = rest
+            .split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
+            .find(|s| !s.is_empty())
         && let Ok(pct) = num_str.parse::<f32>()
     {
         return (pct * basis_px * PT_PER_PX).max(0.0);
@@ -828,6 +883,14 @@ fn resolve_base_url(base_dir: Option<&Path>) -> String {
     {
         let _ = base_dir;
         "file:///".to_string()
+    }
+}
+
+fn parse_border_style(dbg: &str) -> BorderStyle {
+    match dbg.trim() {
+        "Dotted" => BorderStyle::Dotted,
+        "Dashed" => BorderStyle::Dashed,
+        _ => BorderStyle::Solid,
     }
 }
 
@@ -973,18 +1036,29 @@ mod tests {
         let mut h_segments: Vec<(i32, i32, i32)> = Vec::new();
         let mut v_segments: Vec<(i32, i32, i32)> = Vec::new();
         for item in &dl.items {
-            if let DisplayItem::Border { x, y, w, h, widths, .. } = item {
+            if let DisplayItem::Border {
+                x, y, w, h, widths, ..
+            } = item
+            {
                 if widths[0] > 0.01 {
                     h_segments.push((y.round() as i32, x.round() as i32, (x + w).round() as i32));
                 }
                 if widths[2] > 0.01 {
-                    h_segments.push(((y + h).round() as i32, x.round() as i32, (x + w).round() as i32));
+                    h_segments.push((
+                        (y + h).round() as i32,
+                        x.round() as i32,
+                        (x + w).round() as i32,
+                    ));
                 }
                 if widths[3] > 0.01 {
                     v_segments.push((x.round() as i32, y.round() as i32, (y + h).round() as i32));
                 }
                 if widths[1] > 0.01 {
-                    v_segments.push(((x + w).round() as i32, y.round() as i32, (y + h).round() as i32));
+                    v_segments.push((
+                        (x + w).round() as i32,
+                        y.round() as i32,
+                        (y + h).round() as i32,
+                    ));
                 }
             }
         }

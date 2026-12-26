@@ -16,8 +16,8 @@ use anyhow::Result;
 
 pub use crate::engine::images::{ImageFit, ImageFormat};
 pub use crate::engine::overlay::{PagingSealConfig, StampConfig, StampPageSpec, WatermarkConfig};
-pub use crate::types::{mm_to_pt, Orientation, PageSize};
 use crate::pipeline::toc::HeadingEntry;
+pub use crate::types::{Orientation, PageSize, mm_to_pt};
 
 /// Page margins in PDF points (1 pt = 1/72 inch).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -147,6 +147,15 @@ pub struct ShapedGlyph {
     pub text_range: Range<usize>,
 }
 
+/// Border line style used by `DisplayItem::Border`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum BorderStyle {
+    #[default]
+    Solid,
+    Dotted,
+    Dashed,
+}
+
 /// Vector paint primitive in the engine's intermediate representation (IR),
 /// decoupling HTML/CSS layout (`layout.rs`) from PDF serialization (`pdf.rs`).
 #[derive(Debug, Clone)]
@@ -167,6 +176,8 @@ pub enum DisplayItem {
         h: f32,
         /// `[top, right, bottom, left]` widths in PDF points.
         widths: [f32; 4],
+        /// `[top, right, bottom, left]` border line styles (`solid`, `dotted`, `dashed`).
+        styles: [BorderStyle; 4],
         /// `[top_left, top_right, bottom_right, bottom_left]` corner radii in PDF points.
         radii: [f32; 4],
         /// `[top, right, bottom, left]` colors.

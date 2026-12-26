@@ -50,6 +50,36 @@ pub enum Orientation {
     Landscape,
 }
 
+/// Built-in visual theme for automatically generated Table of Contents pages (`--toc-theme`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TocTheme {
+    /// Classic Microsoft Word / formal Chinese publication TOC (default).
+    #[default]
+    #[serde(alias = "Word")]
+    Word,
+    #[serde(alias = "Modern")]
+    Modern,
+    #[serde(alias = "Classic")]
+    Classic,
+    #[serde(alias = "Executive")]
+    Executive,
+    #[serde(alias = "Minimal")]
+    Minimal,
+}
+
+impl TocTheme {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TocTheme::Word => "word",
+            TocTheme::Modern => "modern",
+            TocTheme::Classic => "classic",
+            TocTheme::Executive => "executive",
+            TocTheme::Minimal => "minimal",
+        }
+    }
+}
+
 /// Convert millimeters to PDF points (72 pt / 25.4 mm).
 pub fn mm_to_pt(mm: f32) -> f32 {
     mm * (72.0 / 25.4)

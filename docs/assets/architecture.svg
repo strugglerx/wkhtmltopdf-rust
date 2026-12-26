@@ -148,7 +148,7 @@
 
   <rect x="744" y="262" width="188" height="72" rx="9" fill="#1e293b" fill-opacity="0.7" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1"/>
   <text x="758" y="284" class="f box-title">Browser WebAssembly</text>
-  <text x="758" y="301" class="f box-sub">crates/wkrs-wasm (8.4 MiB)</text>
+  <text x="758" y="301" class="f box-sub">crates/wkrs-wasm (5.4 MiB)</text>
   <text x="758" y="317" class="f box-code">Web Worker · Built-in OFL CJK</text>
 
   <!-- Footer -->

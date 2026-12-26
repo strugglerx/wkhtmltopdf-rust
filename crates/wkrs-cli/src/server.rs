@@ -2,23 +2,24 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::Router;
 use serde::Deserialize;
 use tracing::{error, info};
 
+use wkrs_core::TocTheme;
 use wkrs_core::engine::chrome::ChromeConfig;
 use wkrs_core::engine::images::decode_base64;
-use wkrs_core::engine::raster::{rasterize_pdf_pages, OutputImageFormat, RasterOptions};
+use wkrs_core::engine::raster::{OutputImageFormat, RasterOptions, rasterize_pdf_pages};
 use wkrs_core::engine::{
-    mm_to_pt, Orientation, PageSize, PagingSealConfig, RenderOptions, StampConfig, StampPageSpec,
-    WatermarkConfig,
+    Orientation, PageSize, PagingSealConfig, RenderOptions, StampConfig, StampPageSpec,
+    WatermarkConfig, mm_to_pt,
 };
-use wkrs_core::pipeline::{render_document, render_long_image_pdf, DocumentPipelineRequest};
+use wkrs_core::pipeline::{DocumentPipelineRequest, render_document, render_long_image_pdf};
 
 #[derive(Clone)]
 struct AppState {
@@ -33,9 +34,15 @@ struct RenderJsonRequest {
     #[serde(default)]
     toc: bool,
     toc_title: Option<String>,
+    toc_subtitle: Option<String>,
+    toc_theme: Option<TocTheme>,
     toc_depth: Option<u8>,
     toc_css: Option<String>,
     toc_html: Option<String>,
+    #[serde(default)]
+    toc_header_footer: bool,
+    toc_header_html: Option<String>,
+    toc_footer_html: Option<String>,
     header_html: Option<String>,
     footer_html: Option<String>,
     header_left: Option<String>,
@@ -223,18 +230,17 @@ async fn render_handler(
                             .into_response();
                     }
                 };
-                let page_spec = match StampPageSpec::parse(
-                    req.stamp_pages.as_deref().unwrap_or("last"),
-                ) {
-                    Ok(spec) => spec,
-                    Err(err) => {
-                        return (
-                            StatusCode::BAD_REQUEST,
-                            format!("invalid stamp_pages: {err}"),
-                        )
-                            .into_response();
-                    }
-                };
+                let page_spec =
+                    match StampPageSpec::parse(req.stamp_pages.as_deref().unwrap_or("last")) {
+                        Ok(spec) => spec,
+                        Err(err) => {
+                            return (
+                                StatusCode::BAD_REQUEST,
+                                format!("invalid stamp_pages: {err}"),
+                            )
+                                .into_response();
+                        }
+                    };
                 Some(StampConfig {
                     image_png: Arc::new(raw),
                     page_spec,
@@ -276,9 +282,14 @@ async fn render_handler(
             back_cover_html: req.back_cover_html,
             toc: req.toc,
             toc_title: req.toc_title.unwrap_or_else(|| "目录".to_string()),
+            toc_subtitle: req.toc_subtitle,
+            toc_theme: req.toc_theme.unwrap_or_default(),
             toc_depth: req.toc_depth.unwrap_or(3).clamp(1, 3),
             toc_css: req.toc_css,
             toc_html: req.toc_html,
+            toc_header_footer: req.toc_header_footer,
+            toc_header_html: req.toc_header_html,
+            toc_footer_html: req.toc_footer_html,
             options: opts,
             chrome,
             watermark,
@@ -302,9 +313,14 @@ async fn render_handler(
             back_cover_html: None,
             toc: false,
             toc_title: "目录".to_string(),
+            toc_subtitle: None,
+            toc_theme: TocTheme::default(),
             toc_depth: 3,
             toc_css: None,
             toc_html: None,
+            toc_header_footer: false,
+            toc_header_html: None,
+            toc_footer_html: None,
             options: (*state.default_options).clone(),
             chrome: ChromeConfig::default(),
             watermark: None,
@@ -395,9 +411,14 @@ async fn render_image_handler(
             back_cover_html: None,
             toc: false,
             toc_title: "目录".to_string(),
+            toc_subtitle: None,
+            toc_theme: TocTheme::default(),
             toc_depth: 3,
             toc_css: None,
             toc_html: None,
+            toc_header_footer: false,
+            toc_header_html: None,
+            toc_footer_html: None,
             options: opts,
             chrome: ChromeConfig::default(),
             watermark: None,
@@ -432,9 +453,14 @@ async fn render_image_handler(
             back_cover_html: None,
             toc: false,
             toc_title: "目录".to_string(),
+            toc_subtitle: None,
+            toc_theme: TocTheme::default(),
             toc_depth: 3,
             toc_css: None,
             toc_html: None,
+            toc_header_footer: false,
+            toc_header_html: None,
+            toc_footer_html: None,
             options: (*state.default_options).clone(),
             chrome: ChromeConfig::default(),
             watermark: None,

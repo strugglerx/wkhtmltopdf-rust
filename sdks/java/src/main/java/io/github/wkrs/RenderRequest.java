@@ -12,9 +12,14 @@ public final class RenderRequest {
     private final String backCoverHtml;
     private final Boolean toc;
     private final String tocTitle;
+    private final String tocSubtitle;
+    private final String tocTheme;
     private final Integer tocDepth;
     private final String tocCss;
     private final String tocHtml;
+    private final Boolean tocHeaderFooter;
+    private final String tocHeaderHtml;
+    private final String tocFooterHtml;
     private final String headerHtml;
     private final String footerHtml;
     private final String headerLeft;
@@ -58,9 +63,14 @@ public final class RenderRequest {
         this.backCoverHtml = b.backCoverHtml;
         this.toc = b.toc;
         this.tocTitle = b.tocTitle;
+        this.tocSubtitle = b.tocSubtitle;
+        this.tocTheme = b.tocTheme;
         this.tocDepth = b.tocDepth;
         this.tocCss = b.tocCss;
         this.tocHtml = b.tocHtml;
+        this.tocHeaderFooter = b.tocHeaderFooter;
+        this.tocHeaderHtml = b.tocHeaderHtml;
+        this.tocFooterHtml = b.tocFooterHtml;
         this.headerHtml = b.headerHtml;
         this.footerHtml = b.footerHtml;
         this.headerLeft = b.headerLeft;
@@ -113,9 +123,14 @@ public final class RenderRequest {
                 .field("back_cover_html", backCoverHtml)
                 .field("toc", toc)
                 .field("toc_title", tocTitle)
+                .field("toc_subtitle", tocSubtitle)
+                .field("toc_theme", tocTheme)
                 .field("toc_depth", tocDepth)
                 .field("toc_css", tocCss)
                 .field("toc_html", tocHtml)
+                .field("toc_header_footer", tocHeaderFooter)
+                .field("toc_header_html", tocHeaderHtml)
+                .field("toc_footer_html", tocFooterHtml)
                 .field("header_html", headerHtml)
                 .field("footer_html", footerHtml)
                 .field("header_left", headerLeft)
@@ -160,9 +175,14 @@ public final class RenderRequest {
     public String getBackCoverHtml() { return backCoverHtml; }
     public Boolean getToc() { return toc; }
     public String getTocTitle() { return tocTitle; }
+    public String getTocSubtitle() { return tocSubtitle; }
+    public String getTocTheme() { return tocTheme; }
     public Integer getTocDepth() { return tocDepth; }
     public String getTocCss() { return tocCss; }
     public String getTocHtml() { return tocHtml; }
+    public Boolean getTocHeaderFooter() { return tocHeaderFooter; }
+    public String getTocHeaderHtml() { return tocHeaderHtml; }
+    public String getTocFooterHtml() { return tocFooterHtml; }
     public String getHeaderHtml() { return headerHtml; }
     public String getFooterHtml() { return footerHtml; }
     public String getHeaderLeft() { return headerLeft; }
@@ -206,9 +226,14 @@ public final class RenderRequest {
         private String backCoverHtml;
         private Boolean toc;
         private String tocTitle;
+        private String tocSubtitle;
+        private String tocTheme;
         private Integer tocDepth;
         private String tocCss;
         private String tocHtml;
+        private Boolean tocHeaderFooter;
+        private String tocHeaderHtml;
+        private String tocFooterHtml;
         private String headerHtml;
         private String footerHtml;
         private String headerLeft;
@@ -273,6 +298,16 @@ public final class RenderRequest {
             return this;
         }
 
+        public Builder tocSubtitle(String tocSubtitle) {
+            this.tocSubtitle = tocSubtitle;
+            return this;
+        }
+
+        public Builder tocTheme(String tocTheme) {
+            this.tocTheme = tocTheme;
+            return this;
+        }
+
         public Builder tocDepth(int tocDepth) {
             if (tocDepth < 1 || tocDepth > 3) {
                 throw new IllegalArgumentException("tocDepth must be in [1, 3], got: " + tocDepth);
@@ -288,6 +323,21 @@ public final class RenderRequest {
 
         public Builder tocHtml(String tocHtml) {
             this.tocHtml = tocHtml;
+            return this;
+        }
+
+        public Builder tocHeaderFooter(boolean tocHeaderFooter) {
+            this.tocHeaderFooter = tocHeaderFooter;
+            return this;
+        }
+
+        public Builder tocHeaderHtml(String tocHeaderHtml) {
+            this.tocHeaderHtml = tocHeaderHtml;
+            return this;
+        }
+
+        public Builder tocFooterHtml(String tocFooterHtml) {
+            this.tocFooterHtml = tocFooterHtml;
             return this;
         }
 

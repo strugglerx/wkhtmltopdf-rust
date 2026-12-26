@@ -66,9 +66,16 @@ public final class WkrsCliClient implements WkrsClient {
                 cmd.add("--toc");
             }
             addOptionalArg(cmd, "--toc-title", request.getTocTitle());
+            addOptionalArg(cmd, "--toc-subtitle", request.getTocSubtitle());
+            addOptionalArg(cmd, "--toc-theme", request.getTocTheme());
             addOptionalArg(cmd, "--toc-depth", request.getTocDepth());
             addOptionalFileArg(cmd, "--toc-css", workDir, "toc.css", request.getTocCss());
             addOptionalFileArg(cmd, "--toc-html", workDir, "toc.html", request.getTocHtml());
+            if (Boolean.TRUE.equals(request.getTocHeaderFooter())) {
+                cmd.add("--toc-header-footer");
+            }
+            addOptionalFileArg(cmd, "--toc-header-html", workDir, "toc_header.html", request.getTocHeaderHtml());
+            addOptionalFileArg(cmd, "--toc-footer-html", workDir, "toc_footer.html", request.getTocFooterHtml());
 
             addOptionalFileArg(cmd, "--header-html", workDir, "header.html", request.getHeaderHtml());
             addOptionalFileArg(cmd, "--footer-html", workDir, "footer.html", request.getFooterHtml());

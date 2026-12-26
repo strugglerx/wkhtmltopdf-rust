@@ -39,8 +39,8 @@ bench: release ## Run reproducible CLI + HTTP benchmark suite
 wasm-check: ## Type-check wkrs-wasm for wasm32-unknown-unknown
 	cargo check --target wasm32-unknown-unknown -p wkrs-wasm
 
-wasm-build: ## Build release WASM package (crates/wkrs-wasm/pkg/)
-	wasm-pack build crates/wkrs-wasm --target web --release
+wasm-build: ## Build size-optimized WASM package (crates/wkrs-wasm/pkg/)
+	wasm-pack build crates/wkrs-wasm --target web --profile wasm-release
 
 wasm-demo: ## Build WASM if needed and serve repo root on :8080 for browser demo
 	@if [ ! -f crates/wkrs-wasm/pkg/wkrs_wasm.js ]; then $(MAKE) wasm-build; fi

@@ -13,7 +13,7 @@ system-fonts = ["blitz-dom/system_fonts", "parley/system"]
 raster = ["dep:hayro", "dep:jpeg-encoder"]
 
 [dependencies]
-blitz-dom = { version = "0.2.4", default-features = false, features = ["woff-rust", "svg"] }
+blitz-dom = { version = "0.2.4", default-features = false }
 blitz-html = "0.2.0"
 blitz-traits = "0.2.0"
 parley = { version = "0.6.0", default-features = false, features = ["std"] }

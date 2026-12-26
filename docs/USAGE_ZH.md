@@ -73,9 +73,14 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--back-cover <HTML_FILE>` | — | 封底 HTML 文件路径（置于正文后，全出血、零边距、无页眉/页脚） |
 | `--toc` | `false` | 基于 `h1`–`h3` 标题自动生成目录页 |
 | `--toc-title <STRING>` | `目录` | 自动生成目录顶部的标题文本 |
+| `--toc-subtitle <STRING>` | — | 目录标题下方可选副标题（默认不输出，绝不注入多余的 `"CONTENTS"`） |
+| `--toc-theme <THEME>` | `word` | 内置目录主题：`word`（默认）、`modern`、`classic`、`executive` 或 `minimal` |
 | `--toc-depth <1..=3>` | `3` | 纳入目录的最大标题层级（`1`、`2` 或 `3`） |
-| `--toc-css <CSS_FILE>` | — | 追加到目录 `<style>` 中的自定义 CSS 文件（配合 `--toc-html` 时注入 `</head>` 前） |
-| `--toc-html <HTML_FILE>` | — | 自定义目录 HTML 模板文件，支持 `{{toc_title}}` 与 `{{toc_items}}` 占位符 |
+| `--toc-css <CSS_FILE>` | — | 追加到目录主题 `<style>` 之后的自定义 CSS 文件（配合 `--toc-html` 时注入 `</head>` 前） |
+| `--toc-html <HTML_FILE>` | — | 自定义目录 HTML 模板文件，支持 `{{toc_title}}`、`{{toc_subtitle}}` 与 `{{toc_items}}` 占位符 |
+| `--toc-header-footer` | `false` | 在目录页同时渲染页眉与页脚（`{{section}}` 取目录标题） |
+| `--toc-header-html <HTML_FILE>` | — | 目录页专用页眉 HTML（指定后自动在目录页启用页眉） |
+| `--toc-footer-html <HTML_FILE>` | — | 目录页专用页脚 HTML（指定后自动在目录页启用页脚） |
 
 ### 动态页眉与页脚
 
@@ -239,25 +244,37 @@ wkrs report.html report.pdf \
 
 ---
 
-## 4. 自定义目录样式（`--toc`、`--toc-depth`、`--toc-css`、`--toc-html`）
+## 4. 自定义目录样式（`--toc`、`--toc-theme`、`--toc-subtitle`、`--toc-header-footer`、`--toc-css`、`--toc-html`）
 
 `wkrs` 采用双遍管线：先完成正文排版分页并提取所有 `h1`–`h3` 标题及其精确页码（`page + page_offset`），再渲染目录页并插入封面与正文之间。同时会自动向最终 PDF 写入嵌套书签大纲（`h1` → `h2` → `h3`），跳转目标严格对应物理页索引。
 
+### 5 套内置目录主题（`--toc-theme`）
+
+| 主题 | 风格说明 |
+| --- | --- |
+| `word` *（默认）* | 经典 Microsoft Word / 中文正式报告风 — 居中黑体粗标题、无多余横幅/色块/胶囊、纯黑墨色层级、真实矢量点划线（`StrokeDash`）、右对齐页码 |
+| `modern` | 现代商务编辑风 — 标题左侧靛蓝竖条与细分隔线、深蓝一级标题、点划线与强调色页码 |
+| `classic` | 传统出版/公文书卷风 — 居中标题配双横线、沉稳深墨层级与经典点划线 |
+| `executive` | 年度报告/高管汇报风 — 深海军蓝标题横幅（仅含标题与可选 `--toc-subtitle`）、柔和底纹一级章条与圆角页码胶囊 |
+| `minimal` | 瑞士极简画廊风 — 大留白、超细发丝线、无点划线、清爽右对齐数字 |
+
+传入 `--toc-header-footer`（或目录专用 `--toc-header-html` / `--toc-footer-html`）即可在目录页同步渲染页眉与页脚（其中 `{{section}}` 自动取 `--toc-title`，`{{page}}`/`{{total_pages}}` 按目录页计数）。
+
 ### 默认目录 CSS 类名表
 
-通过 `--toc-css custom-toc.css` 可直接覆盖以下样式类：
+通过 `--toc-css custom-toc.css` 可在任意内置主题之上继续覆盖以下样式类：
 
 | 类名 | 作用 |
 | --- | --- |
-| `.toc-header` | 目录顶部标题区容器 |
-| `.toc-kicker` | 标题上方小号英文副标（默认 `CONTENTS`） |
+| `.toc-header` | 目录顶部标题与可选副标题容器 |
 | `.toc-title` | 目录主标题 `<h1>`（由 `--toc-title` 控制） |
+| `.toc-subtitle` | 可选副标题（仅在传入 `--toc-subtitle` 时渲染） |
 | `.toc-row` | 单条目录项的 Flex 容器 |
-| `.lvl-1` | `<h1>` 目录项修饰类（加粗、字号较大、带顶部间距） |
-| `.lvl-2` | `<h2>` 目录项修饰类（`padding-left: 18px`） |
-| `.lvl-3` | `<h3>` 目录项修饰类（`padding-left: 36px`） |
+| `.lvl-1` | `<h1>` 目录项修饰类 |
+| `.lvl-2` | `<h2>` 目录项修饰类（一级缩进） |
+| `.lvl-3` | `<h3>` 目录项修饰类（二级缩进） |
 | `.toc-label` | 标题文本（`flex-shrink: 0`） |
-| `.toc-leader` | 点划线引导符（`flex: 1; border-bottom: 1px dotted #94a3b8`） |
+| `.toc-leader` | 真实矢量点划线引导符（`flex: 1; border-bottom: 1pt dotted ...`） |
 | `.toc-page` | 右侧对齐页码（`flex-shrink: 0`） |
 
 示例 `custom-toc.css`：
@@ -484,9 +501,14 @@ curl -X POST http://127.0.0.1:8080/render \
 | `back_cover_html` | `string` | `null` | 全出血封底 HTML |
 | `toc` | `bool` | `false` | 是否启用自动目录 |
 | `toc_title` | `string` | `"目录"` | 目录标题文本 |
+| `toc_subtitle` | `string` | `null` | 目录标题下方可选副标题 |
+| `toc_theme` | `string` | `"word"` | 内置目录主题：`"word"`、`"modern"`、`"classic"`、`"executive"`、`"minimal"` |
 | `toc_depth` | `u8`（`1..=3`） | `3` | 目录最大标题层级（限制在 `1..=3`） |
-| `toc_css` | `string` | `null` | 追加到目录样式表的自定义 CSS |
-| `toc_html` | `string` | `null` | 自定义目录 HTML 模板（`{{toc_title}}`、`{{toc_items}}`） |
+| `toc_css` | `string` | `null` | 追加到目录主题样式表之后的自定义 CSS |
+| `toc_html` | `string` | `null` | 自定义目录 HTML 模板（`{{toc_title}}`、`{{toc_subtitle}}`、`{{toc_items}}`） |
+| `toc_header_footer` | `bool` | `false` | 是否在目录页同时渲染页眉与页脚 |
+| `toc_header_html` | `string` | `null` | 目录页专用页眉 HTML |
+| `toc_footer_html` | `string` | `null` | 目录页专用页脚 HTML |
 | `header_html` | `string` | `null` | 自定义页眉 HTML 模板 |
 | `footer_html` | `string` | `null` | 自定义页脚 HTML 模板 |
 | `header_left` | `string` | `null` | 简写页眉左侧文本 |
