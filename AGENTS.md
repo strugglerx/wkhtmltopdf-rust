@@ -106,5 +106,10 @@ For any layout, font, TOC, border, image, or overlay change, **always visually i
     - `wkrs-<tag>-wasm.tar.gz` (`wasm-pack build crates/wkrs-wasm --target web --profile wasm-release`)
     - `SHA256SUMS.txt`
   - Every release tag `vX.Y.Z` must have a matching `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md` so `release.yml` extracts release notes automatically.
+  - **Release Bump & Tagging Workflow** (standard habit for every minor/patch release):
+    1. Sync `version = "X.Y.Z"` across `crates/wkrs-{core,cli,wasm}/Cargo.toml`, `sdks/java/pom.xml`, `sdks/java/README.md`, `README.md`, `README_ZH.md`, `docs/USAGE.md`, and `docs/USAGE_ZH.md` (so `wkrs --version` == Java SDK == Git tag `vX.Y.Z`).
+    2. Prepend `## [X.Y.Z] - YYYY-MM-DD` to `CHANGELOG.md` with concise performance/feature/example highlights.
+    3. Run the full Pre-Commit Verification Checklist above (`fmt`, `clippy -D warnings`, `cargo test`, `wasm32` check, Go SDK, Java SDK).
+    4. Commit cleanly (`chore(release): prepare vX.Y.Z`), push `origin main`, create annotated tag `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, and `git push origin vX.Y.Z` to trigger `.github/workflows/release.yml`.
   - **Never force-push tags or rewrite published history**; cut a new patch tag (`vX.Y.Z+1`) instead.
 - **`.gitignore` Hygiene**: Never commit `/target`, `crates/wkrs-wasm/pkg/`, `/crates/LICENSE` (recreated by `wasm-pack`), `sdks/java/target/`, `*.class`, `sdks/go/*.test`, or generated `examples/*.{pdf,png,jpg,jpeg}` (keep `examples/assets/**` and `docs/assets/**` tracked).
