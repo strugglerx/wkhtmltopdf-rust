@@ -34,7 +34,7 @@ demo-safety: release ## Render Word-style mixed-orientation safety inspection re
 	./$(RELEASE_BIN) --cover examples/safety_cover.html --toc --toc-header-footer --header-html examples/safety_header.html --footer-html examples/safety_footer.html --margin-top 22 --margin-bottom 20 --page-offset 2 examples/safety_report.html examples/safety_inspection_demo.pdf
 
 demo-ack: release ## Render electronic filing receipt with official red stamp
-	./$(RELEASE_BIN) --stamp examples/assets/official_seal.png --stamp-pages 1 --stamp-width 38 --stamp-right 28 --stamp-bottom 32 examples/receipt_ack.html examples/receipt_ack.pdf
+	./$(RELEASE_BIN) --stamp examples/assets/official_seal.png --stamp-pages 1 --stamp-width 38 --stamp-right 28 --stamp-bottom 44 examples/receipt_ack.html examples/receipt_ack.pdf
 
 demo-poster: release ## Render 120x210mm marketing promo poster long-image JPEG
 	./$(RELEASE_BIN) --page-width 120 --page-height 210 --margin-top 0 --margin-right 0 --margin-bottom 0 --margin-left 0 --long-image --format jpeg --dpi 120 --quality 88 examples/poster_promo.html examples/poster_promo.jpg
