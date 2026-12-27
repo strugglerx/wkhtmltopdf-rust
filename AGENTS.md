@@ -46,7 +46,7 @@ crates/
 - **Always reuse `SharedFontState`** across Cover, TOC, Body, Headers/Footers, and Back Cover; never instantiate a fresh `FontContext` per page.
 - **Always batch chrome layout** via `render_all_header_bands` / `render_all_footer_bands` (1 `HtmlDocument` for all headers, 1 for all footers); never spawn one `HtmlDocument` per page.
 - Preserve build profiles in root `Cargo.toml`:
-  - `[profile.release]`: `lto = true`, `codegen-units = 1`, `strip = true`.
+  - `[profile.release]`: `lto = "thin"`, `codegen-units = 1`, `strip = true`.
   - `[profile.wasm-release]`: `inherits = "release"`, `opt-level = "z"`, `panic = "abort"`, `lto = true`, `codegen-units = 1`, `strip = false` (required so `wasm-bindgen` preserves `target_features`), paired with `wasm-opt = ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]` in `crates/wkrs-wasm/Cargo.toml`.
 
 ---

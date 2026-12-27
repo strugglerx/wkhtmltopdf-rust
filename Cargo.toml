@@ -15,7 +15,7 @@ repository = "https://github.com/strugglerx/wkhtmltopdf-rust"
 homepage = "https://github.com/strugglerx/wkhtmltopdf-rust"
 
 [profile.release]
-lto = true
+lto = "thin"
 codegen-units = 1
 strip = true
 
