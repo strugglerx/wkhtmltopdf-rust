@@ -198,6 +198,7 @@ class ImageOptions:
     format: str | None = None
     dpi: float | None = None
     quality: int | None = None
+    png_compression: str | None = None
     long_image: bool | None = None
     page: int | None = None
 

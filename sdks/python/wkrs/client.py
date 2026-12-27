@@ -431,6 +431,8 @@ class WkrsCliClient:
             args.extend(["--dpi", _format_number(options.dpi)])
         if options.quality is not None:
             args.extend(["--quality", str(options.quality)])
+        if options.png_compression:
+            args.extend(["--png-compression", options.png_compression.strip().lower()])
         if options.long_image:
             args.append("--long-image")
         if options.page is not None:

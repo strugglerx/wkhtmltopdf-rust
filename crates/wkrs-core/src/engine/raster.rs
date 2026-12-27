@@ -38,6 +38,21 @@ impl OutputImageFormat {
     }
 }
 
+/// PNG compression & filter mode balancing speed vs. output file size.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PngCompression {
+    /// 3-channel RGB + fast zlib + Sub row filter (fastest, lossless pixels).
+    #[default]
+    Fast,
+    /// 3-channel RGB + balanced zlib compression.
+    #[serde(alias = "default")]
+    Balanced,
+    /// 3-channel RGB + maximum zlib compression (smallest PNG file size).
+    #[serde(alias = "compact")]
+    Best,
+}
+
 /// Configuration for rasterizing PDF pages into PNG or JPEG bytes.
 #[derive(Debug, Clone)]
 pub struct RasterOptions {
@@ -46,6 +61,8 @@ pub struct RasterOptions {
     pub dpi: f32,
     /// JPEG quality in `1..=100` (ignored for PNG).
     pub quality: u8,
+    /// PNG compression/filter trade-off mode (ignored for JPEG).
+    pub png_compression: PngCompression,
     /// Optional 1-based page number to export; `None` exports all pages.
     pub page: Option<usize>,
 }
@@ -56,6 +73,7 @@ impl Default for RasterOptions {
             format: OutputImageFormat::Png,
             dpi: 144.0,
             quality: 88,
+            png_compression: PngCompression::Fast,
             page: None,
         }
     }
@@ -131,6 +149,7 @@ pub fn rasterize_pdf_pages(
                 &pixmap_settings,
                 options.format,
                 options.quality,
+                options.png_compression,
             )?);
         }
         return Ok(outputs);
@@ -147,6 +166,7 @@ pub fn rasterize_pdf_pages(
             let pixmap_ref = &pixmap_settings;
             let fmt = options.format;
             let quality = options.quality;
+            let png_compression = options.png_compression;
             handles.push(scope.spawn(move || -> Result<Vec<RasterizedPage>> {
                 let cache = RenderCache::new();
                 let mut local = Vec::with_capacity(chunk.len());
@@ -160,6 +180,7 @@ pub fn rasterize_pdf_pages(
                         pixmap_ref,
                         fmt,
                         quality,
+                        png_compression,
                     )?);
                 }
                 Ok(local)
@@ -194,6 +215,7 @@ fn render_single_page<'a>(
     pixmap_settings: &PixmapSettings,
     format: OutputImageFormat,
     quality: u8,
+    png_compression: PngCompression,
 ) -> Result<RasterizedPage> {
     let pixmap = hayro::render(
         page,
@@ -207,7 +229,7 @@ fn render_single_page<'a>(
     let rgba_premul = pixmap.data_as_u8_slice();
 
     let bytes = match format {
-        OutputImageFormat::Png => encode_rgba_png(rgba_premul, width, height)?,
+        OutputImageFormat::Png => encode_rgb_png(rgba_premul, width, height, png_compression)?,
         OutputImageFormat::Jpeg => encode_rgba_jpeg(rgba_premul, width, height, quality)?,
     };
 
@@ -219,29 +241,50 @@ fn render_single_page<'a>(
     })
 }
 
-fn encode_rgba_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
+fn rgba_to_rgb(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
+    for px in rgba.as_chunks::<4>().0 {
+        rgb.extend_from_slice(&[px[0], px[1], px[2]]);
+    }
+    rgb
+}
+
+fn encode_rgb_png(rgba: &[u8], width: u32, height: u32, mode: PngCompression) -> Result<Vec<u8>> {
+    let rgb = rgba_to_rgb(rgba, width, height);
+    let est_cap = ((width as usize) * (height as usize) / 4).max(4096);
+    let mut out = Vec::with_capacity(est_cap);
     {
         let mut encoder = png::Encoder::new(&mut out, width, height);
-        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_color(png::ColorType::Rgb);
         encoder.set_depth(png::BitDepth::Eight);
+        match mode {
+            PngCompression::Fast => {
+                encoder.set_compression(png::Compression::Fast);
+                encoder.set_filter(png::Filter::Sub);
+            }
+            PngCompression::Balanced => {
+                encoder.set_compression(png::Compression::Balanced);
+                encoder.set_filter(png::Filter::Adaptive);
+            }
+            PngCompression::Best => {
+                encoder.set_compression(png::Compression::High);
+                encoder.set_filter(png::Filter::Adaptive);
+            }
+        }
         let mut writer = encoder
             .write_header()
             .context("failed to write PNG header")?;
         writer
-            .write_image_data(rgba)
+            .write_image_data(&rgb)
             .context("failed to write PNG pixel data")?;
     }
     Ok(out)
 }
 
 fn encode_rgba_jpeg(rgba: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<u8>> {
-    let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
-    for px in rgba.as_chunks::<4>().0 {
-        rgb.extend_from_slice(&[px[0], px[1], px[2]]);
-    }
-
-    let mut out = Vec::new();
+    let rgb = rgba_to_rgb(rgba, width, height);
+    let est_cap = ((width as usize) * (height as usize) / 8).max(4096);
+    let mut out = Vec::with_capacity(est_cap);
     let q = quality.clamp(1, 100);
     let encoder = Encoder::new(&mut out, q);
     encoder
@@ -270,6 +313,7 @@ mod tests {
                 format: OutputImageFormat::Png,
                 dpi: 72.0,
                 quality: 88,
+                png_compression: PngCompression::Fast,
                 page: Some(1),
             },
         )
@@ -279,12 +323,27 @@ mod tests {
         assert!((png_pages[0].width as i32 - 595).abs() <= 2);
         assert!((png_pages[0].height as i32 - 842).abs() <= 2);
 
+        let png_best = rasterize_pdf_pages(
+            pdf.clone(),
+            &RasterOptions {
+                format: OutputImageFormat::Png,
+                dpi: 72.0,
+                quality: 88,
+                png_compression: PngCompression::Best,
+                page: Some(1),
+            },
+        )
+        .expect("Best PNG rasterization should succeed");
+        assert!(png_best[0].bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert!(png_best[0].bytes.len() <= png_pages[0].bytes.len());
+
         let jpg_pages = rasterize_pdf_pages(
             pdf,
             &RasterOptions {
                 format: OutputImageFormat::Jpeg,
                 dpi: 144.0,
                 quality: 85,
+                png_compression: PngCompression::Fast,
                 page: Some(1),
             },
         )
@@ -345,6 +404,7 @@ mod tests {
                 format: OutputImageFormat::Png,
                 dpi: 203.0,
                 quality: 88,
+                png_compression: PngCompression::Fast,
                 page: Some(1),
             },
         )

@@ -199,6 +199,10 @@ pub struct Cli {
     #[arg(long, default_value_t = 88, value_parser = clap::value_parser!(u8).range(1..=100))]
     pub quality: u8,
 
+    /// PNG compression/filter mode (fast, balanced, best)
+    #[arg(long, value_enum, default_value_t = CliPngCompression::Fast)]
+    pub png_compression: CliPngCompression,
+
     /// Render entire HTML as one continuous tall image without page breaks (wkhtmltoimage mode)
     #[arg(long)]
     pub long_image: bool,
@@ -374,6 +378,25 @@ impl From<CliTocTheme> for TocTheme {
             CliTocTheme::Classic => TocTheme::Classic,
             CliTocTheme::Executive => TocTheme::Executive,
             CliTocTheme::Minimal => TocTheme::Minimal,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CliPngCompression {
+    Fast,
+    #[value(alias = "default")]
+    Balanced,
+    #[value(alias = "compact")]
+    Best,
+}
+
+impl From<CliPngCompression> for wkrs_core::engine::raster::PngCompression {
+    fn from(v: CliPngCompression) -> Self {
+        match v {
+            CliPngCompression::Fast => Self::Fast,
+            CliPngCompression::Balanced => Self::Balanced,
+            CliPngCompression::Best => Self::Best,
         }
     }
 }

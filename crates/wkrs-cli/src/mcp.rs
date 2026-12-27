@@ -17,7 +17,9 @@ use url::Url;
 
 use wkrs_core::TocTheme;
 use wkrs_core::engine::chrome::ChromeConfig;
-use wkrs_core::engine::raster::{OutputImageFormat, RasterOptions, rasterize_pdf_pages};
+use wkrs_core::engine::raster::{
+    OutputImageFormat, PngCompression, RasterOptions, rasterize_pdf_pages,
+};
 use wkrs_core::engine::{Margins, Orientation, PageSize, PdfMetadata, RenderOptions, mm_to_pt};
 use wkrs_core::pipeline::{DocumentPipelineRequest, render_document, render_long_image_pdf};
 
@@ -214,6 +216,7 @@ fn render_image_tool_def() -> Value {
                 "format": { "type": "string", "enum": ["png", "jpeg"], "default": "png" },
                 "dpi": { "type": "number", "default": 144.0 },
                 "quality": { "type": "integer", "minimum": 1, "maximum": 100, "default": 88 },
+                "png_compression": { "type": "string", "enum": ["fast", "balanced", "best"], "default": "fast" },
                 "long_image": { "type": "boolean", "default": false },
                 "page": { "type": "integer", "minimum": 1, "description": "Optional 1-based page number to export." },
                 "page_size": { "type": "string", "enum": ["A4", "Letter", "Legal", "A3", "A5", "58mm", "80mm", "100x180"], "default": "A4" },
@@ -358,6 +361,16 @@ async fn tool_render_image(args: &Value, default_options: &RenderOptions) -> Res
         .and_then(Value::as_u64)
         .map(|q| q.clamp(1, 100) as u8)
         .unwrap_or(88);
+    let png_compression = match opt_string(args, "png_compression").map(|s| s.to_ascii_lowercase())
+    {
+        None => PngCompression::Fast,
+        Some(ref s) if s == "fast" => PngCompression::Fast,
+        Some(ref s) if s == "balanced" || s == "default" => PngCompression::Balanced,
+        Some(ref s) if s == "best" || s == "compact" => PngCompression::Best,
+        Some(other) => {
+            bail!("unsupported png_compression {other:?}: expected 'fast', 'balanced', or 'best'")
+        }
+    };
     let long_image = args
         .get("long_image")
         .and_then(Value::as_bool)
@@ -392,6 +405,7 @@ async fn tool_render_image(args: &Value, default_options: &RenderOptions) -> Res
         format,
         dpi,
         quality,
+        png_compression,
         page,
     };
 

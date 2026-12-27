@@ -159,8 +159,9 @@ type ImageOptions struct {
 	WaitForSelector string            `json:"wait_for_selector,omitempty"`
 	WaitMS          *int              `json:"wait_ms,omitempty"`
 	Format          ImageFormat       `json:"format,omitempty"`
-	DPI          *float32    `json:"dpi,omitempty"`
-	Quality      *uint8      `json:"quality,omitempty"`
+	DPI            *float32    `json:"dpi,omitempty"`
+	Quality        *uint8      `json:"quality,omitempty"`
+	PNGCompression string      `json:"png_compression,omitempty"`
 	LongImage    bool        `json:"long_image,omitempty"`
 	Page         *int        `json:"page,omitempty"`
 	PageSize     PageSize    `json:"page_size,omitempty"`

@@ -193,6 +193,7 @@ public final class WkrsCliClient implements WkrsClient {
             cmd.add(format.toCliValue());
             addOptionalArg(cmd, "--dpi", request.getDpi());
             addOptionalArg(cmd, "--quality", request.getQuality());
+            addOptionalArg(cmd, "--png-compression", request.getPngCompression());
             if (Boolean.TRUE.equals(request.getLongImage())) {
                 cmd.add("--long-image");
             }

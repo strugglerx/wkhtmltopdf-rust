@@ -132,6 +132,7 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--format <FMT>` | 自动识别 | 输出格式：`pdf`、`png` 或 `jpeg`（默认按输出后缀推断，兜底为 `pdf`） |
 | `--dpi <DPI>` | `144.0` | PNG/JPEG 导出分辨率（`144` = 2× Retina） |
 | `--quality <1..=100>` | `88` | JPEG 压缩质量 |
+| `--png-compression <MODE>` | `fast` | PNG 3 通道 RGB 压缩与滤波模式（`fast`、`balanced`、`best`） |
 | `--long-image` | `false` | 将整份 HTML 导出为无分页连续长图 |
 | `--page <N>` | — | 仅导出指定的 1-based 页码（多页且未指定时输出 `stem-1.png`、`stem-2.png`...） |
 

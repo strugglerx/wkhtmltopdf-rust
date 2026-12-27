@@ -427,6 +427,7 @@ async fn render_once(
                 format: img_fmt,
                 dpi: cli.dpi,
                 quality: cli.quality,
+                png_compression: cli.png_compression.into(),
                 page: if cli.long_image || (to_stdout && cli.page.is_none()) {
                     Some(1)
                 } else {

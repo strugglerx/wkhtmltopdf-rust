@@ -16,7 +16,9 @@ use url::Url;
 use wkrs_core::TocTheme;
 use wkrs_core::engine::chrome::ChromeConfig;
 use wkrs_core::engine::images::decode_base64;
-use wkrs_core::engine::raster::{OutputImageFormat, RasterOptions, rasterize_pdf_pages};
+use wkrs_core::engine::raster::{
+    OutputImageFormat, PngCompression, RasterOptions, rasterize_pdf_pages,
+};
 use wkrs_core::engine::{
     Orientation, PageSize, PagingSealConfig, PdfMetadata, RenderOptions, StampConfig,
     StampPageSpec, WatermarkConfig, mm_to_pt,
@@ -122,6 +124,8 @@ struct RenderImageJsonRequest {
     format: OutputImageFormat,
     dpi: Option<f32>,
     quality: Option<u8>,
+    #[serde(default)]
+    png_compression: PngCompression,
     #[serde(default)]
     long_image: bool,
     page: Option<usize>,
@@ -565,6 +569,7 @@ async fn render_image_handler(
             format: req.format,
             dpi: req.dpi.unwrap_or(144.0),
             quality: req.quality.unwrap_or(88),
+            png_compression: req.png_compression,
             page: Some(if req.long_image {
                 1
             } else {
@@ -607,6 +612,7 @@ async fn render_image_handler(
             format: OutputImageFormat::Png,
             dpi: 144.0,
             quality: 88,
+            png_compression: PngCompression::Fast,
             page: Some(1),
         };
         (pipeline_req, raster_opts, false)

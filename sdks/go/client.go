@@ -531,6 +531,9 @@ func (c *CLIClient) buildRenderImageArgs(opts ImageOptions, inputPath, outputPat
 	if opts.Quality != nil {
 		args = append(args, "--quality", strconv.Itoa(int(*opts.Quality)))
 	}
+	if strings.TrimSpace(opts.PNGCompression) != "" {
+		args = append(args, "--png-compression", strings.ToLower(strings.TrimSpace(opts.PNGCompression)))
+	}
 	if opts.LongImage {
 		args = append(args, "--long-image")
 	}

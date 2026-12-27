@@ -132,6 +132,7 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--format <FMT>` | auto | Output format: `pdf`, `png`, or `jpeg` (auto-detected from output extension, falls back to `pdf`) |
 | `--dpi <DPI>` | `144.0` | Rasterization DPI for PNG/JPEG export (`144` = 2× Retina) |
 | `--quality <1..=100>` | `88` | JPEG compression quality |
+| `--png-compression <MODE>` | `fast` | PNG 3-channel RGB speed vs. size mode (`fast`, `balanced`, `best`) |
 | `--long-image` | `false` | Render entire HTML as one continuous tall image without page breaks |
 | `--page <N>` | — | Export a single 1-based page number (multi-page without `--page` writes `stem-1.png`, `stem-2.png`, ...) |
 

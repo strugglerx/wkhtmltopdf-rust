@@ -25,6 +25,7 @@ public final class ImageRequest {
     private final ImageFormat format;
     private final Float dpi;
     private final Integer quality;
+    private final String pngCompression;
     private final Boolean longImage;
     private final Integer page;
     private final PageSize pageSize;
@@ -54,6 +55,7 @@ public final class ImageRequest {
         this.format = b.format;
         this.dpi = b.dpi;
         this.quality = b.quality;
+        this.pngCompression = b.pngCompression;
         this.longImage = b.longImage;
         this.page = b.page;
         this.pageSize = b.pageSize;
@@ -96,6 +98,7 @@ public final class ImageRequest {
                 .field("format", format != null ? format.toJsonValue() : null)
                 .field("dpi", dpi)
                 .field("quality", quality)
+                .field("png_compression", pngCompression)
                 .field("long_image", longImage)
                 .field("page", page)
                 .field("page_size", pageSize != null ? pageSize.toJsonValue() : null)
@@ -122,6 +125,7 @@ public final class ImageRequest {
     public ImageFormat getFormat() { return format; }
     public Float getDpi() { return dpi; }
     public Integer getQuality() { return quality; }
+    public String getPngCompression() { return pngCompression; }
     public Boolean getLongImage() { return longImage; }
     public Integer getPage() { return page; }
     public PageSize getPageSize() { return pageSize; }
@@ -147,6 +151,7 @@ public final class ImageRequest {
         private ImageFormat format;
         private Float dpi;
         private Integer quality;
+        private String pngCompression;
         private Boolean longImage;
         private Integer page;
         private PageSize pageSize;
@@ -260,6 +265,11 @@ public final class ImageRequest {
                 throw new IllegalArgumentException("quality must be in [1, 100], got: " + quality);
             }
             this.quality = quality;
+            return this;
+        }
+
+        public Builder pngCompression(String pngCompression) {
+            this.pngCompression = pngCompression;
             return this;
         }
 

@@ -252,6 +252,7 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--format <FMT>` | 自动识别 | 输出格式：`pdf`、`png`、`jpeg`（默认按输出文件后缀自动推断） |
 | `--dpi <DPI>` | `144.0` | PNG/JPEG 导出分辨率（144 = 2× Retina） |
 | `--quality <1..=100>` | `88` | JPEG 压缩质量 |
+| `--png-compression <MODE>` | `fast` | PNG 3 通道 RGB 压缩与滤波模式（`fast` / `balanced` / `best`） |
 | `--long-image` | `false` | 将整份 HTML 导出为无分页连续长图 |
 | `--page <N>` | — | 仅导出指定的单个页码（从 1 开始） |
 | `--page-size <SIZE>` | `a4` | 页面尺寸：`a4`、`letter`、`legal`、`a3`、`a5`、`58mm`、`80mm`、`100x180` |
