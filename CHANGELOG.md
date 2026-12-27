@@ -2,6 +2,15 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.7.0] - 2026-12-27
+
+### Added & Improved
+- **Pure-Rust WebP & GIF (First-Frame) Image Support (`crates/wkrs-core/src/engine/images.rs`)**: Added `image-webp` and `gif` decoding (WASM-portable) plus `data:image/webp;base64,...` and `data:image/gif;base64,...` support so modern web and WeChat images render with zero missing-image warnings.
+- **Native Vector CSS `linear-gradient(...)` (`crates/wkrs-core/src/engine/gradient.rs` + `pdf.rs`)**: Renders CSS linear gradients directly as vector `krilla::paint::LinearGradient` paths clipped to rounded box bounds.
+- **Smart Web & WeChat Article Hydration (`crates/wkrs-cli/src/fetch.rs` + `--user-agent`)**: Defaults to a modern desktop Chrome `User-Agent` (overridable via `--user-agent` / `user_agent` while preserving strict same-origin credential isolation), promotes `<img data-src>` / `data-original` lazy-load images, fetches remote images concurrently (`buffer_unordered(8)`), and extracts clean print-ready `#js_content` HTML on `mp.weixin.qq.com` (normalizing `viewbox` -> `viewBox` for inline SVGs and wrapping `<pre><code>` blocks cleanly).
+- **Compact Card & Heading Orphan Pagination + Monospace CJK Fallback**: Protects compact bordered/backgrounded cards (`24pt ..= 0.45 * content_height`) from splitting across page breaks, prevents orphaned `h1`–`h3` headings at page bottoms, and appends system CJK fallbacks to `GenericFamily::Monospace` so code blocks render Chinese comments/strings with zero tofu.
+- **3-Channel RGB Fast PNG Encoding (`--png-compression <fast|balanced|best>`)**: Strips redundant opaque alpha channels and pre-allocates output buffers (**8.9 ms** warm HTTP `fast` / **17.0 ms** `balanced` at half the PNG size).
+
 ## [0.6.1] - 2026-12-27
 
 ### Added & Improved

@@ -8,7 +8,7 @@
 class Wkrs < Formula
   desc "Pure-Rust HTML/CSS to vector PDF & PNG/JPEG rendering engine (zero headless browser)"
   homepage "https://github.com/strugglerx/wkhtmltopdf-rust"
-  version "0.6.1"
+  version "0.7.0"
   license :cannot_represent # MIT + NO CLAUDE License (LicenseRef-MITNC-1.0)
 
   on_macos do

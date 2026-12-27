@@ -6,7 +6,7 @@
 
     <groupId>io.github.wkrs</groupId>
     <artifactId>wkrs-java-sdk</artifactId>
-    <version>0.6.1</version>
+    <version>0.7.0</version>
     <packaging>jar</packaging>
 
     <name>wkrs Java SDK</name>
