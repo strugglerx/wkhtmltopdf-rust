@@ -29,16 +29,6 @@ jobs:
             os: ubuntu-24.04-arm
             ext: ""
             archive: tar.gz
-          - target: aarch64-apple-darwin
-            pkg_suffix: macos-arm64
-            os: macos-latest
-            ext: ""
-            archive: tar.gz
-          - target: x86_64-apple-darwin
-            pkg_suffix: macos-amd64
-            os: macos-latest
-            ext: ""
-            archive: tar.gz
           - target: x86_64-pc-windows-msvc
             pkg_suffix: windows-amd64
             os: windows-latest
@@ -90,6 +80,45 @@ jobs:
             wkrs-*.tar.gz
             wkrs-*.zip
 
+  build-macos:
+    name: wkrs (macos-arm64 + macos-amd64)
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (arm64 + amd64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-universal
+
+      - name: Build and package macOS binaries
+        shell: bash
+        run: |
+          for spec in "aarch64-apple-darwin:macos-arm64" "x86_64-apple-darwin:macos-amd64"; do
+            TARGET="${spec%%:*}"
+            SUFFIX="${spec#*:}"
+            cargo build --release --bin wkrs --target "${TARGET}"
+            PKG="wkrs-${GITHUB_REF_NAME}-${SUFFIX}"
+            mkdir -p "dist/${PKG}"
+            cp "target/${TARGET}/release/wkrs" "dist/${PKG}/"
+            cp README.md README_ZH.md LICENSE "dist/${PKG}/"
+            tar -C dist -czf "${PKG}.tar.gz" "${PKG}"
+          done
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wkrs-macos
+          path: wkrs-*-macos-*.tar.gz
+
   build-wasm:
     name: wkrs (wasm)
     runs-on: ubuntu-latest
@@ -133,7 +162,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [build-cli, build-wasm]
+    needs: [build-cli, build-macos, build-wasm]
     runs-on: ubuntu-latest
 
     steps:
