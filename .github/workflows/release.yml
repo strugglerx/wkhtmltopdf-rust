@@ -13,77 +13,99 @@ env:
 
 jobs:
   build-ubuntu:
-    name: wkrs (linux-amd64 + linux-arm64 + windows-amd64 + wasm)
+    name: wkrs (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-amd64
+            target: x86_64-unknown-linux-gnu
+            mode: cargo
+            apt: ""
+            tool: ""
+            linker_env: ""
+          - name: linux-arm64
+            target: aarch64-unknown-linux-gnu
+            mode: cargo
+            apt: gcc-aarch64-linux-gnu
+            tool: ""
+            linker_env: aarch64-linux-gnu-gcc
+          - name: windows-amd64
+            target: x86_64-pc-windows-msvc
+            mode: xwin
+            apt: zip
+            tool: cargo-xwin
+            linker_env: ""
+          - name: wasm
+            target: wasm32-unknown-unknown
+            mode: wasm
+            apt: ""
+            tool: wasm-pack@0.15.2
+            linker_env: ""
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Linux ARM64 cross-linker
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu zip
+      - name: Install system packages
+        if: matrix.apt != ''
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.apt }}
 
-      - name: Install Rust toolchain (Linux + Windows + WASM)
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-pc-windows-msvc,wasm32-unknown-unknown
+          targets: ${{ matrix.target }}
 
-      - name: Install wasm-pack & cargo-xwin
+      - name: Install build tool (${{ matrix.tool }})
+        if: matrix.tool != ''
         uses: taiki-e/install-action@v2
         with:
-          tool: wasm-pack@0.15.2,cargo-xwin
+          tool: ${{ matrix.tool }}
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          key: ubuntu-cross
+          key: ${{ matrix.name }}
 
-      - name: Build and package Linux (amd64 + arm64)
+      - name: Build and package (${{ matrix.name }})
         env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker_env }}
         run: |
-          for spec in "x86_64-unknown-linux-gnu:linux-amd64" "aarch64-unknown-linux-gnu:linux-arm64"; do
-            TARGET="${spec%%:*}"
-            SUFFIX="${spec#*:}"
-            cargo build --release --bin wkrs --target "${TARGET}"
-            PKG="wkrs-${GITHUB_REF_NAME}-${SUFFIX}"
-            mkdir -p "dist/${PKG}"
-            cp "target/${TARGET}/release/wkrs" "dist/${PKG}/"
-            cp README.md README_ZH.md LICENSE "dist/${PKG}/"
-            tar -C dist -czf "${PKG}.tar.gz" "${PKG}"
-          done
-
-      - name: Build and package Windows (amd64)
-        run: |
-          cargo xwin build --release --bin wkrs --target x86_64-pc-windows-msvc
-          PKG="wkrs-${GITHUB_REF_NAME}-windows-amd64"
+          PKG="wkrs-${GITHUB_REF_NAME}-${{ matrix.name }}"
           mkdir -p "dist/${PKG}"
-          cp "target/x86_64-pc-windows-msvc/release/wkrs.exe" "dist/${PKG}/"
           cp README.md README_ZH.md LICENSE "dist/${PKG}/"
-          (cd dist && zip -r "../${PKG}.zip" "${PKG}")
+          case "${{ matrix.mode }}" in
+            cargo)
+              cargo build --release --bin wkrs --target "${{ matrix.target }}"
+              cp "target/${{ matrix.target }}/release/wkrs" "dist/${PKG}/"
+              tar -C dist -czf "${PKG}.tar.gz" "${PKG}"
+              ;;
+            xwin)
+              cargo xwin build --release --bin wkrs --target "${{ matrix.target }}"
+              cp "target/${{ matrix.target }}/release/wkrs.exe" "dist/${PKG}/"
+              (cd dist && zip -r "../${PKG}.zip" "${PKG}")
+              ;;
+            wasm)
+              wasm-pack build crates/wkrs-wasm --target web --profile wasm-release
+              cp -r crates/wkrs-wasm/pkg "dist/${PKG}/"
+              tar -C dist -czf "${PKG}.tar.gz" "${PKG}"
+              ;;
+          esac
 
-      - name: Build and package WASM
-        run: |
-          wasm-pack build crates/wkrs-wasm --target web --profile wasm-release
-          PKG="wkrs-${GITHUB_REF_NAME}-wasm"
-          mkdir -p "dist/${PKG}"
-          cp -r crates/wkrs-wasm/pkg "dist/${PKG}/"
-          cp README.md README_ZH.md LICENSE "dist/${PKG}/"
-          tar -C dist -czf "${PKG}.tar.gz" "${PKG}"
-
-      - name: Upload Ubuntu cross-build artifacts
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wkrs-ubuntu-cross
-          path: |
-            wkrs-*.tar.gz
-            wkrs-*.zip
+          name: wkrs-${{ matrix.name }}
+          path: wkrs-${{ matrix.name }}.*
+          if-no-files-found: error
 
   build-macos:
     name: wkrs (macos-arm64 + macos-amd64)
     runs-on: macos-latest
     timeout-minutes: 30
+    continue-on-error: true
 
     steps:
       - name: Checkout repository
@@ -121,17 +143,18 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [build-ubuntu, build-macos]
+    needs: [build-ubuntu]
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download all artifacts
+      - name: Download Ubuntu cross-build artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: wkrs-*
           merge-multiple: true
 
       - name: Generate SHA256SUMS.txt
@@ -141,14 +164,15 @@ jobs:
           sha256sum wkrs-*.tar.gz wkrs-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Generate Homebrew formula with release SHA256s
+      - name: Generate Homebrew formula (partial until macOS attaches)
         shell: bash
         run: |
           python3 scripts/update_formula.py \
             --tag "${GITHUB_REF_NAME}" \
             --sums artifacts/SHA256SUMS.txt \
             --formula Formula/wkrs.rb \
-            --out artifacts/wkrs.rb
+            --out artifacts/wkrs.rb \
+            --allow-missing
           ruby -c artifacts/wkrs.rb
 
       - name: Build release notes from CHANGELOG.md
@@ -224,3 +248,51 @@ jobs:
             artifacts/wkrs-*.zip
             artifacts/wkrs.rb
             artifacts/SHA256SUMS.txt
+
+  attach-macos:
+    name: Attach macOS artifacts to Release
+    needs: [release, build-macos]
+    if: success()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: wkrs-macos
+          path: artifacts
+
+      - name: Merge SHA256SUMS.txt, regenerate wkrs.rb, and upload to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if ! ls artifacts/wkrs-*-macos-*.tar.gz >/dev/null 2>&1; then
+            echo "No macOS artifacts produced; skipping attach."
+            exit 0
+          fi
+
+          gh release download "${GITHUB_REF_NAME}" -p "SHA256SUMS.txt" -D artifacts --clobber
+          (
+            cd artifacts
+            grep -v -- "-macos-" SHA256SUMS.txt > SHA256SUMS.tmp || true
+            sha256sum wkrs-*-macos-*.tar.gz >> SHA256SUMS.tmp
+            mv SHA256SUMS.tmp SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+          python3 scripts/update_formula.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --sums artifacts/SHA256SUMS.txt \
+            --formula Formula/wkrs.rb \
+            --out artifacts/wkrs.rb
+          ruby -c artifacts/wkrs.rb
+
+          gh release upload "${GITHUB_REF_NAME}" \
+            artifacts/wkrs-*-macos-*.tar.gz \
+            artifacts/SHA256SUMS.txt \
+            artifacts/wkrs.rb \
+            --clobber

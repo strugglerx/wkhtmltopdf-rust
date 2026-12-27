@@ -25,7 +25,9 @@ def parse_sums(sums_text: str) -> dict[str, str]:
     return sums
 
 
-def update_formula(formula_text: str, tag: str, sums: dict[str, str]) -> str:
+def update_formula(
+    formula_text: str, tag: str, sums: dict[str, str], allow_missing: bool = False
+) -> str:
     clean_tag = tag if tag.startswith("v") else f"v{tag}"
     version = clean_tag.lstrip("v")
 
@@ -46,6 +48,8 @@ def update_formula(formula_text: str, tag: str, sums: dict[str, str]) -> str:
         artifact = f"wkrs-{clean_tag}-{platform}.tar.gz"
         digest = sums.get(artifact)
         if not digest:
+            if allow_missing:
+                continue
             raise KeyError(f"missing checksum for {artifact} in SHA256SUMS.txt")
 
         pattern = re.compile(
@@ -80,11 +84,18 @@ def main() -> int:
         type=pathlib.Path,
         help="Output Formula path (defaults to overwriting --formula)",
     )
+    parser.add_argument(
+        "--allow-missing",
+        action="store_true",
+        help="Skip platforms absent from SHA256SUMS.txt instead of failing",
+    )
     args = parser.parse_args()
 
     sums = parse_sums(args.sums.read_text(encoding="utf-8"))
     formula_text = args.formula.read_text(encoding="utf-8")
-    rendered = update_formula(formula_text, args.tag, sums)
+    rendered = update_formula(
+        formula_text, args.tag, sums, allow_missing=args.allow_missing
+    )
 
     out_path = args.out or args.formula
     out_path.parent.mkdir(parents=True, exist_ok=True)

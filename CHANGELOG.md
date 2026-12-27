@@ -2,6 +2,11 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.7.4] - 2026-12-28
+
+### Changed
+- **Parallel Non-Blocking Release Pipeline (`.github/workflows/release.yml`, `scripts/update_formula.py`)**: Split `build-ubuntu` into a 4-way parallel `ubuntu-latest` matrix (`linux-amd64`, `linux-arm64`, `windows-amd64`, `wasm`) and decoupled `release` from `build-macos` so releases publish immediately once Ubuntu builds finish (~4–5 min), while `attach-macos` automatically uploads macOS binaries and updates `SHA256SUMS.txt` + `wkrs.rb` once the `macos-latest` queue completes.
+
 ## [0.7.3] - 2026-12-28
 
 ### Changed
