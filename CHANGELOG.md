@@ -2,6 +2,11 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.7.1] - 2026-12-27
+
+### Fixed
+- **Non-Table `display: table` Heading Visibility (`crates/wkrs-core/src/engine/layout.rs`)**: Added `normalize_non_table_display_table` so non-`<table>` elements styled with `display: table` (widely emitted by `mdnice`, `doocs/md`, and WeChat article formatters on centered `<h2>` headings) render cleanly as normal block headings instead of disappearing during table layout, backed by a dedicated regression test.
+
 ## [0.7.0] - 2026-12-27
 
 ### Added & Improved

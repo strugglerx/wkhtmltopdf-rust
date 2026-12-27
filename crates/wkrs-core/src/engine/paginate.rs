@@ -14,9 +14,11 @@ use crate::pipeline::toc::HeadingEntry;
 /// - Attaching repeating `<thead>` headers onto table continuation pages, and
 /// - Mapping `h1~h3` heading anchors to their 1-based physical page numbers.
 pub fn paginate_display_list(
-    display_list: DisplayList,
+    mut display_list: DisplayList,
     content_height_pt: f32,
 ) -> PaginatedDocument {
+    fit_oversized_media_to_page(&mut display_list, content_height_pt.max(72.0));
+
     let pages = compute_page_slices_with_headings(
         &display_list.items,
         &display_list.keep_together,
@@ -40,6 +42,151 @@ pub fn paginate_display_list(
         pages,
         title: display_list.title,
         headings,
+    }
+}
+
+/// Scales any single `Image` or `Svg` taller than `95%` of the page content height down
+/// proportionally (horizontally centered inside its original box) so tall posters/banners
+/// fit intact on a single page instead of being sliced across multiple pages. Shifts
+/// strictly-following items, headings, page breaks, and table headers upward to close the gap.
+/// Not called by `render_long_image_pdf`, so `--long-image` preserves native height.
+fn fit_oversized_media_to_page(display_list: &mut DisplayList, safe_page_h: f32) {
+    let max_media_h = safe_page_h * 0.95;
+
+    let mut oversized_indices: Vec<(f32, usize)> = display_list
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, item)| match item {
+            DisplayItem::Image { y, h, .. } | DisplayItem::Svg { y, h, .. }
+                if *h > max_media_h && *h > 1.0 =>
+            {
+                Some((*y, idx))
+            }
+            _ => None,
+        })
+        .collect();
+
+    if oversized_indices.is_empty() {
+        return;
+    }
+
+    oversized_indices.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    for (_, target_idx) in oversized_indices {
+        let (orig_x, orig_y, orig_w, orig_h) = match &display_list.items[target_idx] {
+            DisplayItem::Image { x, y, w, h, .. } | DisplayItem::Svg { x, y, w, h, .. } => {
+                (*x, *y, *w, *h)
+            }
+            _ => continue,
+        };
+        if orig_h <= max_media_h || orig_h <= 1.0 {
+            continue;
+        }
+
+        let scale = max_media_h / orig_h;
+        let new_h = max_media_h;
+        let new_w = orig_w * scale;
+        let new_x = orig_x + (orig_w - new_w) * 0.5;
+        let old_bottom = orig_y + orig_h;
+        let delta = orig_h - new_h;
+
+        match &mut display_list.items[target_idx] {
+            DisplayItem::Image { x, w, h, .. } | DisplayItem::Svg { x, w, h, .. } => {
+                *x = new_x;
+                *w = new_w;
+                *h = new_h;
+            }
+            _ => {}
+        }
+
+        for (idx, item) in display_list.items.iter_mut().enumerate() {
+            if idx == target_idx {
+                continue;
+            }
+            match item {
+                DisplayItem::FillRect { y, h, .. }
+                | DisplayItem::LinearGradientRect { y, h, .. }
+                | DisplayItem::Border { y, h, .. } => {
+                    if *y <= orig_y + 1.0 && *y + *h >= old_bottom - 1.0 {
+                        *h = (*h - delta).max(0.0);
+                    } else if *y >= old_bottom - 1.0 {
+                        *y -= delta;
+                    }
+                }
+                DisplayItem::Image { y, .. } | DisplayItem::Svg { y, .. }
+                    if *y >= old_bottom - 1.0 =>
+                {
+                    *y -= delta;
+                }
+                DisplayItem::GlyphRun {
+                    y_baseline,
+                    line_top,
+                    line_bottom,
+                    ..
+                } if *line_top >= old_bottom - 1.0 => {
+                    *y_baseline -= delta;
+                    *line_top -= delta;
+                    *line_bottom -= delta;
+                }
+                _ => {}
+            }
+        }
+
+        for heading in &mut display_list.headings {
+            if heading.y_pt >= old_bottom - 1.0 {
+                heading.y_pt = (heading.y_pt - delta).max(0.0);
+            }
+        }
+        for brk in &mut display_list.page_breaks {
+            if *brk >= old_bottom - 1.0 {
+                *brk = (*brk - delta).max(0.0);
+            }
+        }
+        for (top, bottom) in &mut display_list.keep_together {
+            if *top <= orig_y + 1.0 && *bottom >= old_bottom - 1.0 {
+                *bottom = (*bottom - delta).max(*top);
+            } else if *top >= old_bottom - 1.0 {
+                *top -= delta;
+                *bottom -= delta;
+            }
+        }
+        for rh in &mut display_list.repeating_headers {
+            if rh.table_top >= old_bottom - 1.0 {
+                rh.table_top -= delta;
+                rh.table_bottom -= delta;
+                rh.header_top -= delta;
+                rh.header_bottom -= delta;
+                for item in &mut rh.items {
+                    shift_item_y(item, -delta);
+                }
+            } else if rh.table_top <= orig_y + 1.0 && rh.table_bottom >= old_bottom - 1.0 {
+                rh.table_bottom -= delta;
+            }
+        }
+        display_list.total_height_pt = (display_list.total_height_pt - delta).max(0.0);
+    }
+}
+
+fn shift_item_y(item: &mut DisplayItem, dy: f32) {
+    match item {
+        DisplayItem::FillRect { y, .. }
+        | DisplayItem::LinearGradientRect { y, .. }
+        | DisplayItem::Border { y, .. }
+        | DisplayItem::Image { y, .. }
+        | DisplayItem::Svg { y, .. } => {
+            *y += dy;
+        }
+        DisplayItem::GlyphRun {
+            y_baseline,
+            line_top,
+            line_bottom,
+            ..
+        } => {
+            *y_baseline += dy;
+            *line_top += dy;
+            *line_bottom += dy;
+        }
     }
 }
 
@@ -151,10 +298,15 @@ pub fn compute_page_slices_with_headings(
                     adjusted_end = adjusted_end.min(*line_top);
                 }
                 DisplayItem::Image { y, h, .. } | DisplayItem::Svg { y, h, .. }
-                    if *h <= safe_page_h * 0.85
+                    if *h <= available_h
                         && *y < adjusted_end
                         && *y + *h > adjusted_end
-                        && *y > current_y + min_advance =>
+                        && *y
+                            > if *h > available_h * 0.5 {
+                                current_y + 1.0
+                            } else {
+                                current_y + min_advance
+                            } =>
                 {
                     adjusted_end = adjusted_end.min(*y);
                 }
@@ -363,5 +515,65 @@ mod tests {
             "expected orphaned heading moved to page 2, got end_y={}",
             pages[0].end_y
         );
+    }
+
+    #[test]
+    fn scales_oversized_image_to_fit_single_page_without_slicing() {
+        // Page content height = 400pt; tall image = 500pt starting at y = 320pt (bottom of page 1).
+        let img = DisplayItem::Image {
+            x: 0.0,
+            y: 320.0,
+            w: 250.0,
+            h: 500.0,
+            radii: [0.0; 4],
+            data: Arc::new(Vec::new()),
+            format: crate::engine::ImageFormat::Png,
+            intrinsic_size: (250, 500),
+            object_fit: crate::engine::ImageFit::Contain,
+        };
+        let caption = dummy_line(822.0, 837.0);
+        let dl = DisplayList {
+            items: vec![dummy_line(10.0, 26.0), img, caption],
+            total_height_pt: 839.0,
+            title: None,
+            headings: vec![HeadingAnchor {
+                level: 2,
+                title: "After".into(),
+                y_pt: 822.0,
+            }],
+            keep_together: Vec::new(),
+            page_breaks: Vec::new(),
+            repeating_headers: Vec::new(),
+        };
+
+        let paginated = paginate_display_list(dl, 400.0);
+        assert_eq!(
+            paginated.pages.len(),
+            2,
+            "expected oversized image pushed intact to page 2 with zero trailing sliver page, got {:?}",
+            paginated.pages
+        );
+        assert!((paginated.pages[0].end_y - 320.0).abs() < 0.5);
+
+        let DisplayItem::Image { x, y, w, h, .. } = &paginated.items[1] else {
+            panic!("expected image at index 1");
+        };
+        assert!((*y - 320.0).abs() < 0.5);
+        assert!((*h - 380.0).abs() < 0.5, "expected 95% of 400pt, got {h}");
+        assert!(
+            (*w - 190.0).abs() < 0.5,
+            "expected aspect preserved, got {w}"
+        );
+        assert!((*x - 30.0).abs() < 0.5, "expected centered x=30, got {x}");
+
+        // Caption below the image should be shifted up by 120pt (500 -> 380) and sit on page 2.
+        let DisplayItem::GlyphRun { line_top, .. } = &paginated.items[2] else {
+            panic!("expected caption at index 2");
+        };
+        assert!(
+            (*line_top - 702.0).abs() < 0.5,
+            "expected shifted line_top=702, got {line_top}"
+        );
+        assert_eq!(paginated.headings[0].page, 2);
     }
 }

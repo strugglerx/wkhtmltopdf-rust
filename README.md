@@ -400,7 +400,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## Official SDKs
 
 - **Go SDK (`sdks/go/`)** — pure stdlib (`go 1.22`, `github.com/strugglerx/wkhtmltopdf-rust/sdks/go`), supports `HTTPClient` (`RenderPDF`, `RenderImage`, `Health`) and `CLIClient`. See [sdks/go/README.md](sdks/go/README.md).
-- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.7.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
+- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.7.1`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
 - **Python 3.9+ SDK (`sdks/python/`)** — pure stdlib (`pip install -e ./sdks/python`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/python/README.md](sdks/python/README.md).
 
 ```go

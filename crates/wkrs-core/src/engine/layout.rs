@@ -330,7 +330,9 @@ pub fn layout_html_with_size_and_fonts(
         ..Default::default()
     };
 
-    let normalized_html = ensure_html_doctype(&rewrite_inline_svgs_as_img(html));
+    let normalized_html = ensure_html_doctype(&normalize_non_table_display_table(
+        &rewrite_inline_svgs_as_img(html),
+    ));
     let mut doc = HtmlDocument::from_html(&normalized_html, config);
     let node_images = preload_document_images(
         &mut doc,
@@ -1080,6 +1082,299 @@ fn ensure_html_doctype(html: &str) -> String {
     }
 }
 
+/// Rewrites `display: table` (and `display: inline-table`) inside `style="..."` / `style='...'`
+/// attributes on non-`<table>` elements (such as `mdnice` / `doocs/md` WeChat
+/// `<h2 style="display: table; margin: 4em auto 2em; text-align: center;">`):
+/// - `display: table` -> `display: block`. Because `stylo_taffy 0.2.0` maps `width: fit-content`
+///   and `max-content` to `AUTO`, elements without an explicit `width:` are wrapped in a
+///   minimal flex container (`flex-direction: column; align-items: center|flex-start`) so they
+///   shrink-wrap to their content width (e.g. centered title underlines match Chrome) while
+///   keeping the original element tag, heading anchor, and box styles intact.
+/// - `display: inline-table` -> `display: inline-block`.
+///
+/// Attributes outside `style` (e.g. `data-display="table"`) are never modified.
+fn normalize_non_table_display_table(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    if !lower.contains("display") || !lower.contains("table") || !lower.contains("style") {
+        return html.to_string();
+    }
+
+    let mut out = String::with_capacity(html.len() + 64);
+    let mut cursor = 0;
+
+    while let Some(rel) = lower[cursor..].find('<') {
+        let tag_start = cursor + rel;
+        out.push_str(&html[cursor..tag_start]);
+
+        let Some(gt_rel) = lower[tag_start..].find('>') else {
+            out.push_str(&html[tag_start..]);
+            return out;
+        };
+        let tag_end = tag_start + gt_rel + 1;
+        let tag = &html[tag_start..tag_end];
+        let tag_lower = &lower[tag_start..tag_end];
+
+        if is_html_table_open_tag(tag_lower)
+            || tag_lower.starts_with("</")
+            || tag_lower.starts_with("<!")
+            || tag_lower.starts_with("<?")
+            || !tag_lower.contains("style")
+            || !tag_lower.contains("display")
+            || !tag_lower.contains("table")
+        {
+            out.push_str(tag);
+            cursor = tag_end;
+            continue;
+        }
+
+        let (rewritten_tag, wrap_align) = rewrite_tag_style_display_table(tag, tag_lower);
+        if let Some(align) = wrap_align
+            && let Some(tag_name) = extract_open_tag_name(tag_lower)
+            && !tag_lower.trim_end().ends_with("/>")
+            && let Some((inner_end, close_end)) = find_matching_close_tag(&lower, tag_end, tag_name)
+        {
+            out.push_str(&format!(
+                r#"<div style="display: flex; flex-direction: column; align-items: {align};">"#
+            ));
+            out.push_str(&rewritten_tag);
+            out.push_str(&normalize_non_table_display_table(
+                &html[tag_end..inner_end],
+            ));
+            out.push_str(&html[inner_end..close_end]);
+            out.push_str("</div>");
+            cursor = close_end;
+            continue;
+        }
+
+        out.push_str(&rewritten_tag);
+        cursor = tag_end;
+    }
+
+    out.push_str(&html[cursor..]);
+    out
+}
+
+fn is_html_table_open_tag(tag_lower: &str) -> bool {
+    let Some(rest) = tag_lower.strip_prefix("<table") else {
+        return false;
+    };
+    matches!(
+        rest.as_bytes().first().copied(),
+        Some(b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r')
+    )
+}
+
+fn extract_open_tag_name(tag_lower: &str) -> Option<&str> {
+    let rest = tag_lower.strip_prefix('<')?;
+    let name_len = rest
+        .bytes()
+        .take_while(|b| b.is_ascii_alphanumeric() || *b == b'-')
+        .count();
+    (name_len > 0).then_some(&rest[..name_len])
+}
+
+/// Finds the byte range `(inner_end, close_end)` of the matching closing `</tag_name>`
+/// starting at `search_from`, handling nested tags of the same name.
+fn find_matching_close_tag(
+    lower: &str,
+    search_from: usize,
+    tag_name: &str,
+) -> Option<(usize, usize)> {
+    let mut depth = 1usize;
+    let mut cursor = search_from;
+    let name_bytes = tag_name.as_bytes();
+
+    while let Some(rel) = lower[cursor..].find('<') {
+        let pos = cursor + rel;
+        let bytes = lower.as_bytes();
+        let rest = &bytes[pos + 1..];
+
+        if let Some(after_slash) = rest.strip_prefix(b"/") {
+            if after_slash.starts_with(name_bytes) {
+                let next = after_slash.get(name_bytes.len()).copied();
+                if matches!(next, Some(b'>' | b' ' | b'\t' | b'\n' | b'\r')) {
+                    let close_gt = lower[pos..].find('>')?;
+                    let close_end = pos + close_gt + 1;
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((pos, close_end));
+                    }
+                    cursor = close_end;
+                    continue;
+                }
+            }
+        } else if rest.starts_with(name_bytes) {
+            let next = rest.get(name_bytes.len()).copied();
+            if matches!(next, Some(b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r')) {
+                let open_gt = lower[pos..].find('>')?;
+                let open_end = pos + open_gt + 1;
+                if !lower[pos..open_end].trim_end().ends_with("/>") {
+                    depth += 1;
+                }
+                cursor = open_end;
+                continue;
+            }
+        }
+
+        cursor = pos + 1;
+    }
+
+    None
+}
+
+/// Scans an opening HTML tag and rewrites only the values of `style="..."` / `style='...'`
+/// attributes (ignoring e.g. `data-display="table"` or `data-style="..."`).
+/// Returns the rewritten tag and an optional flex `align-items` value when the element
+/// should be shrink-wrapped.
+fn rewrite_tag_style_display_table(tag: &str, tag_lower: &str) -> (String, Option<&'static str>) {
+    let bytes = tag_lower.as_bytes();
+    let mut out = String::with_capacity(tag.len() + 16);
+    let mut i = 0;
+    let mut wrap_align: Option<&'static str> = None;
+
+    while i < bytes.len() {
+        let is_attr_boundary = i > 0 && bytes[i - 1].is_ascii_whitespace();
+        if is_attr_boundary && bytes[i..].starts_with(b"style") {
+            let mut j = i + "style".len();
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if bytes.get(j) == Some(&b'=') {
+                j += 1;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if let Some(&quote) = bytes.get(j).filter(|&&b| b == b'"' || b == b'\'') {
+                    let val_start = j + 1;
+                    if let Some(val_rel) = bytes[val_start..].iter().position(|&b| b == quote) {
+                        let val_end = val_start + val_rel;
+                        let (rewritten_val, align) = rewrite_style_display_table(
+                            &tag[val_start..val_end],
+                            &tag_lower[val_start..val_end],
+                        );
+                        if align.is_some() {
+                            wrap_align = align;
+                        }
+                        out.push_str(&tag[i..val_start]);
+                        out.push_str(&rewritten_val);
+                        out.push(quote as char);
+                        i = val_end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        let ch = tag[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+
+    (out, wrap_align)
+}
+
+fn rewrite_style_display_table(style: &str, style_lower: &str) -> (String, Option<&'static str>) {
+    let should_shrink_wrap = !has_explicit_css_width(style_lower);
+    let mut out = String::with_capacity(style.len() + 16);
+    let mut i = 0;
+    let mut wrap_align: Option<&'static str> = None;
+    let bytes = style_lower.as_bytes();
+
+    while i < bytes.len() {
+        let is_prop_boundary =
+            i == 0 || matches!(bytes[i - 1], b';' | b' ' | b'\t' | b'\n' | b'\r');
+        if is_prop_boundary && bytes[i..].starts_with(b"display") {
+            let mut j = i + "display".len();
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b':' {
+                j += 1;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if bytes[j..].starts_with(b"inline-table") {
+                    let after = j + "inline-table".len();
+                    let next_byte = bytes.get(after).copied();
+                    let is_bare = matches!(
+                        next_byte,
+                        None | Some(b';' | b' ' | b'\t' | b'\n' | b'\r' | b'!')
+                    );
+                    if is_bare {
+                        out.push_str(&style[i..j]);
+                        out.push_str("inline-block");
+                        i = after;
+                        continue;
+                    }
+                } else if bytes[j..].starts_with(b"table") {
+                    let after_table = j + "table".len();
+                    let next_byte = bytes.get(after_table).copied();
+                    let is_bare_table = matches!(
+                        next_byte,
+                        None | Some(b';' | b' ' | b'\t' | b'\n' | b'\r' | b'!')
+                    );
+                    if is_bare_table {
+                        out.push_str(&style[i..j]);
+                        out.push_str("block");
+                        i = after_table;
+                        if should_shrink_wrap && wrap_align.is_none() {
+                            wrap_align = Some(if has_auto_horizontal_margin(style_lower) {
+                                "center"
+                            } else {
+                                "flex-start"
+                            });
+                        }
+                        continue;
+                    }
+                }
+            }
+        }
+        let ch = style[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+
+    (out, wrap_align)
+}
+
+/// Returns true if a CSS declaration list contains `margin` (or `margin-left`/`margin-right`)
+/// with an `auto` keyword, indicating horizontal centering.
+fn has_auto_horizontal_margin(style_lower: &str) -> bool {
+    style_lower.split(';').any(|decl| {
+        let Some((prop, val)) = decl.split_once(':') else {
+            return false;
+        };
+        let prop = prop.trim();
+        let is_horiz_margin = matches!(
+            prop,
+            "margin" | "margin-left" | "margin-right" | "margin-inline"
+        );
+        is_horiz_margin && val.split_whitespace().any(|tok| tok == "auto")
+    })
+}
+
+/// Returns true if a CSS declaration list already contains an explicit `width:` declaration
+/// (excluding `min-width`, `max-width`, `border-width`, etc.).
+fn has_explicit_css_width(style_lower: &str) -> bool {
+    let bytes = style_lower.as_bytes();
+    let mut i = 0;
+    while let Some(rel) = style_lower[i..].find("width") {
+        let pos = i + rel;
+        let prev = pos.checked_sub(1).and_then(|idx| bytes.get(idx)).copied();
+        let is_bare_prop_name = matches!(prev, None | Some(b';' | b' ' | b'\t' | b'\n' | b'\r'));
+        if is_bare_prop_name {
+            let mut j = pos + "width".len();
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if bytes.get(j) == Some(&b':') {
+                return true;
+            }
+        }
+        i = pos + "width".len();
+    }
+    false
+}
+
 fn write_svg_node(
     doc: &BaseDocument,
     node_id: usize,
@@ -1373,5 +1668,100 @@ mod tests {
         // Ensure pagination handles the merged table cleanly.
         let paginated = paginate_display_list(dl, 400.0);
         assert_eq!(paginated.pages.len(), 1);
+    }
+
+    #[test]
+    fn renders_heading_with_display_table_inline_style() {
+        let html = r#"<!DOCTYPE html><html><body style="margin:0;background:#fff;">
+            <h2 style="display: table; padding: 0 0.2em; margin: 2em auto 1em; font-size: 18px; text-align: center; color: #0F4C81;">
+                <span>最佳实践</span>
+            </h2>
+            <p>Body paragraph</p>
+        </body></html>"#;
+        let dl = layout_html(html, &RenderOptions::default()).expect("layout should succeed");
+        let text: String = dl
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DisplayItem::GlyphRun { text, .. } => Some(text.as_ref()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            text.contains("最佳实践"),
+            "expected display:table heading text to be laid out, got {text:?}"
+        );
+        assert!(
+            dl.headings.iter().any(|h| h.title.contains("最佳实践")),
+            "expected heading anchor to be recorded"
+        );
+    }
+
+    #[test]
+    fn shrink_wraps_display_table_heading_underline_and_centers() {
+        let opts = RenderOptions::default();
+        let content_width = opts.content_width_pt();
+        let html = r#"<!DOCTYPE html><html><body style="margin:0;background:#fff;">
+            <h1 style="display: table; border-bottom: 2px solid #0F4C81; margin: 0 auto 1em; font-size: 20px;">
+                FastAPI Base Startup
+            </h1>
+        </body></html>"#;
+        let dl = layout_html(html, &opts).expect("layout should succeed");
+        let border = dl
+            .items
+            .iter()
+            .find_map(|item| match item {
+                DisplayItem::Border { x, w, widths, .. } if widths[2] > 0.5 => Some((*x, *w)),
+                _ => None,
+            })
+            .expect("expected bottom border on display:table h1");
+        assert!(
+            border.1 < content_width * 0.75,
+            "expected shrink-wrapped border width < 75% of content width ({content_width}), got {}",
+            border.1
+        );
+        let center_x = border.0 + border.1 / 2.0;
+        let expected_center = content_width / 2.0;
+        assert!(
+            (center_x - expected_center).abs() < 4.0,
+            "expected centered border around {expected_center}, got {center_x} (x={}, w={})",
+            border.0,
+            border.1
+        );
+    }
+
+    #[test]
+    fn normalizes_display_table_only_inside_style_attributes() {
+        let html = r#"<div data-display="display: table" data-style="display: table" style="display: inline-table; color: red;"></div>
+            <p style='display: table !important; min-width: 50px'>hi</p>
+            <section style="display: table; width: 80%;">keep width</section>
+            <table style="display: table;"><tr><td>cell</td></tr></table>"#;
+        let out = normalize_non_table_display_table(html);
+        assert!(
+            out.contains(r#"data-display="display: table""#),
+            "must not touch non-style attributes: {out}"
+        );
+        assert!(
+            out.contains(r#"data-style="display: table""#),
+            "must not touch data-style attribute: {out}"
+        );
+        assert!(
+            out.contains(r#"style="display: inline-block; color: red;""#),
+            "expected inline-table -> inline-block: {out}"
+        );
+        assert!(
+            out.contains(
+                r#"<div style="display: flex; flex-direction: column; align-items: flex-start;"><p style='display: block !important; min-width: 50px'>hi</p></div>"#
+            ),
+            "expected flex shrink-wrap, !important preserved, and min-width ignored: {out}"
+        );
+        assert!(
+            out.contains(r#"<section style="display: block; width: 80%;">keep width</section>"#),
+            "expected explicit width preserved without flex wrapper: {out}"
+        );
+        assert!(
+            out.contains(r#"<table style="display: table;">"#),
+            "must not modify <table> element: {out}"
+        );
     }
 }
