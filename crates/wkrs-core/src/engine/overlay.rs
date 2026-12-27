@@ -389,7 +389,8 @@ pub fn slice_paging_seal_png(
 /// Paints the `slice_idx`-th vertical strip (0-based) of a cross-page paging seal (骑缝章)
 /// flush against the right edge of the page, vertically centered at `page_h * config.y_ratio`.
 ///
-/// Returns `Ok(true)` if painted, or `Ok(false)` if skipped (e.g. zero opacity or invalid bounds).
+/// Single-page documents (`total_slices <= 1`) have no page seam and automatically skip painting.
+/// Returns `Ok(true)` if painted, or `Ok(false)` if skipped (e.g. single page, zero opacity, or invalid bounds).
 pub fn paint_paging_seal(
     surface: &mut Surface,
     page_w: f32,
@@ -399,7 +400,7 @@ pub fn paint_paging_seal(
     config: &PagingSealConfig,
 ) -> Result<bool> {
     let opacity = config.opacity.clamp(0.0, 1.0);
-    if total_slices == 0 || slice_idx >= total_slices || opacity <= 0.001 || config.width_mm <= 0.0
+    if total_slices <= 1 || slice_idx >= total_slices || opacity <= 0.001 || config.width_mm <= 0.0
     {
         return Ok(false);
     }
@@ -723,5 +724,28 @@ mod tests {
 
         assert_eq!(cursor_x, width as usize);
         assert_eq!(reconstructed, full_rgba);
+    }
+
+    #[test]
+    fn paint_paging_seal_skips_single_page_document() {
+        let mut pdf = krilla::Document::new();
+        let settings = krilla::page::PageSettings::from_wh(595.28, 841.89).unwrap();
+        let mut page = pdf.start_page_with(settings);
+        let mut surface = page.surface();
+
+        let cfg = PagingSealConfig {
+            image_png: Arc::new(make_test_rgba_png(32, 32)),
+            width_mm: 36.0,
+            y_ratio: 0.5,
+            opacity: 0.85,
+        };
+        let painted = paint_paging_seal(&mut surface, 595.28, 841.89, 0, 1, &cfg).unwrap();
+        assert!(
+            !painted,
+            "1-page document has no seam and must skip paging seal"
+        );
+
+        surface.finish();
+        page.finish();
     }
 }
