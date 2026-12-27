@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -10,6 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 use tracing::{error, info};
+use url::Url;
 
 use wkrs_core::TocTheme;
 use wkrs_core::engine::chrome::ChromeConfig;
@@ -21,6 +23,8 @@ use wkrs_core::engine::{
 };
 use wkrs_core::pipeline::{DocumentPipelineRequest, render_document, render_long_image_pdf};
 
+use crate::fetch::{HttpClientOptions, HttpFetcher, is_http_url};
+
 #[derive(Clone)]
 struct AppState {
     default_options: Arc<RenderOptions>,
@@ -28,7 +32,12 @@ struct AppState {
 
 #[derive(Debug, Deserialize)]
 struct RenderJsonRequest {
-    html: String,
+    html: Option<String>,
+    url: Option<String>,
+    headers: Option<HashMap<String, String>>,
+    cookies: Option<Vec<String>>,
+    http_timeout: Option<u64>,
+    insecure: Option<bool>,
     cover_html: Option<String>,
     back_cover_html: Option<String>,
     #[serde(default)]
@@ -90,7 +99,12 @@ struct RenderJsonRequest {
 
 #[derive(Debug, Deserialize)]
 struct RenderImageJsonRequest {
-    html: String,
+    html: Option<String>,
+    url: Option<String>,
+    headers: Option<HashMap<String, String>>,
+    cookies: Option<Vec<String>>,
+    http_timeout: Option<u64>,
+    insecure: Option<bool>,
     #[serde(default)]
     format: OutputImageFormat,
     dpi: Option<f32>,
@@ -108,16 +122,20 @@ struct RenderImageJsonRequest {
     margin_left: Option<f32>,
 }
 
-pub async fn run_server(host: &str, port: u16, default_options: RenderOptions) -> Result<()> {
+pub fn build_router(default_options: RenderOptions) -> Router {
     let state = AppState {
         default_options: Arc::new(default_options),
     };
 
-    let app = Router::new()
+    Router::new()
         .route("/health", get(health_handler))
         .route("/render", post(render_handler))
         .route("/render-image", post(render_image_handler))
-        .with_state(state);
+        .with_state(state)
+}
+
+pub async fn run_server(host: &str, port: u16, default_options: RenderOptions) -> Result<()> {
+    let app = build_router(default_options);
 
     let addr: SocketAddr = format!("{host}:{port}")
         .parse()
@@ -160,6 +178,7 @@ async fn render_handler(
                     .into_response();
             }
         };
+
         let mut opts = (*state.default_options).clone();
         if let Some(err) = validate_custom_page_dims(req.page_width_mm, req.page_height_mm) {
             return (StatusCode::BAD_REQUEST, err).into_response();
@@ -173,22 +192,76 @@ async fn render_handler(
         if let Some(ori) = req.orientation {
             opts.orientation = ori;
         }
-        if let Some(v) = req.margin_top {
-            opts.margins.top_pt = mm_to_pt(v).max(0.0);
-        }
-        if let Some(v) = req.margin_right {
-            opts.margins.right_pt = mm_to_pt(v).max(0.0);
-        }
-        if let Some(v) = req.margin_bottom {
-            opts.margins.bottom_pt = mm_to_pt(v).max(0.0);
-        }
-        if let Some(v) = req.margin_left {
-            opts.margins.left_pt = mm_to_pt(v).max(0.0);
+        apply_margins(
+            &mut opts,
+            req.margin_top,
+            req.margin_right,
+            req.margin_bottom,
+            req.margin_left,
+        );
+
+        let http_opts = build_http_options(
+            req.headers.as_ref(),
+            req.cookies.as_deref(),
+            req.http_timeout,
+            req.insecure,
+        );
+        let (fetcher, body_html, base_url, mut preloaded_images) =
+            match resolve_body_input(req.html, req.url, &http_opts).await {
+                Ok(res) => res,
+                Err(resp) => return resp,
+            };
+
+        let cover_html = hydrate_optional_fragment(
+            &fetcher,
+            req.cover_html,
+            base_url.as_ref(),
+            &mut preloaded_images,
+        )
+        .await;
+        let back_cover_html = hydrate_optional_fragment(
+            &fetcher,
+            req.back_cover_html,
+            base_url.as_ref(),
+            &mut preloaded_images,
+        )
+        .await;
+        let header_html = hydrate_optional_fragment(
+            &fetcher,
+            req.header_html,
+            base_url.as_ref(),
+            &mut preloaded_images,
+        )
+        .await;
+        let footer_html = hydrate_optional_fragment(
+            &fetcher,
+            req.footer_html,
+            base_url.as_ref(),
+            &mut preloaded_images,
+        )
+        .await;
+        let toc_header_html = hydrate_optional_fragment(
+            &fetcher,
+            req.toc_header_html,
+            base_url.as_ref(),
+            &mut preloaded_images,
+        )
+        .await;
+        let toc_footer_html = hydrate_optional_fragment(
+            &fetcher,
+            req.toc_footer_html,
+            base_url.as_ref(),
+            &mut preloaded_images,
+        )
+        .await;
+
+        if !preloaded_images.is_empty() {
+            opts.preloaded_images = Arc::new(preloaded_images);
         }
 
         let mut chrome = ChromeConfig {
-            header_html: req.header_html,
-            footer_html: req.footer_html,
+            header_html,
+            footer_html,
             header_left: req.header_left,
             header_center: req.header_center,
             header_right: req.header_right,
@@ -287,9 +360,9 @@ async fn render_handler(
         };
 
         DocumentPipelineRequest {
-            body_html: req.html,
-            cover_html: req.cover_html,
-            back_cover_html: req.back_cover_html,
+            body_html,
+            cover_html,
+            back_cover_html,
             toc: req.toc,
             toc_title: req.toc_title.unwrap_or_else(|| "目录".to_string()),
             toc_subtitle: req.toc_subtitle,
@@ -298,8 +371,8 @@ async fn render_handler(
             toc_css: req.toc_css,
             toc_html: req.toc_html,
             toc_header_footer: req.toc_header_footer,
-            toc_header_html: req.toc_header_html,
-            toc_footer_html: req.toc_footer_html,
+            toc_header_html,
+            toc_footer_html,
             options: opts,
             chrome,
             watermark,
@@ -408,21 +481,31 @@ async fn render_image_handler(
         if let Some(ori) = req.orientation {
             opts.orientation = ori;
         }
-        if let Some(v) = req.margin_top {
-            opts.margins.top_pt = mm_to_pt(v).max(0.0);
-        }
-        if let Some(v) = req.margin_right {
-            opts.margins.right_pt = mm_to_pt(v).max(0.0);
-        }
-        if let Some(v) = req.margin_bottom {
-            opts.margins.bottom_pt = mm_to_pt(v).max(0.0);
-        }
-        if let Some(v) = req.margin_left {
-            opts.margins.left_pt = mm_to_pt(v).max(0.0);
+        apply_margins(
+            &mut opts,
+            req.margin_top,
+            req.margin_right,
+            req.margin_bottom,
+            req.margin_left,
+        );
+
+        let http_opts = build_http_options(
+            req.headers.as_ref(),
+            req.cookies.as_deref(),
+            req.http_timeout,
+            req.insecure,
+        );
+        let (_fetcher, body_html, _base_url, preloaded_images) =
+            match resolve_body_input(req.html, req.url, &http_opts).await {
+                Ok(res) => res,
+                Err(resp) => return resp,
+            };
+        if !preloaded_images.is_empty() {
+            opts.preloaded_images = Arc::new(preloaded_images);
         }
 
         let pipeline_req = DocumentPipelineRequest {
-            body_html: req.html,
+            body_html,
             cover_html: None,
             back_cover_html: None,
             toc: false,
@@ -534,6 +617,118 @@ async fn render_image_handler(
     }
 }
 
+fn apply_margins(
+    opts: &mut RenderOptions,
+    top: Option<f32>,
+    right: Option<f32>,
+    bottom: Option<f32>,
+    left: Option<f32>,
+) {
+    if let Some(v) = top {
+        opts.margins.top_pt = mm_to_pt(v).max(0.0);
+    }
+    if let Some(v) = right {
+        opts.margins.right_pt = mm_to_pt(v).max(0.0);
+    }
+    if let Some(v) = bottom {
+        opts.margins.bottom_pt = mm_to_pt(v).max(0.0);
+    }
+    if let Some(v) = left {
+        opts.margins.left_pt = mm_to_pt(v).max(0.0);
+    }
+}
+
+fn build_http_options(
+    headers: Option<&HashMap<String, String>>,
+    cookies: Option<&[String]>,
+    http_timeout: Option<u64>,
+    insecure: Option<bool>,
+) -> HttpClientOptions {
+    HttpClientOptions {
+        headers: headers
+            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default(),
+        cookies: cookies.map(|s| s.to_vec()).unwrap_or_default(),
+        timeout_secs: http_timeout.unwrap_or(15),
+        insecure: insecure.unwrap_or(false),
+    }
+}
+
+async fn resolve_body_input(
+    html: Option<String>,
+    url: Option<String>,
+    http_opts: &HttpClientOptions,
+) -> Result<(HttpFetcher, String, Option<Url>, HashMap<String, Vec<u8>>), Response> {
+    let fetcher = HttpFetcher::new(http_opts).map_err(|err| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("invalid HTTP client options: {err:#}"),
+        )
+            .into_response()
+    })?;
+
+    let trimmed_url = url.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let (raw_html, base_url) = if let Some(u) = trimmed_url {
+        if !is_http_url(u) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("url must start with http:// or https://, got {u:?}"),
+            )
+                .into_response());
+        }
+        let (fetched, final_url) = fetcher.fetch_text(u).await.map_err(|err| {
+            (
+                StatusCode::BAD_GATEWAY,
+                format!("failed to fetch URL {u}: {err:#}"),
+            )
+                .into_response()
+        })?;
+        (fetched, Some(final_url))
+    } else if let Some(h) = html {
+        (h, None)
+    } else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "missing required field: provide either 'html' or 'url'",
+        )
+            .into_response());
+    };
+
+    if raw_html.trim().is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "empty HTML input").into_response());
+    }
+
+    let lower = raw_html.to_ascii_lowercase();
+    let should_hydrate =
+        base_url.is_some() || lower.contains("http://") || lower.contains("https://");
+    let (hydrated_html, images) = if should_hydrate {
+        let hydrated = fetcher
+            .hydrate_remote_assets(&raw_html, base_url.as_ref(), None)
+            .await;
+        (hydrated.html, hydrated.images)
+    } else {
+        (raw_html, HashMap::new())
+    };
+
+    Ok((fetcher, hydrated_html, base_url, images))
+}
+
+async fn hydrate_optional_fragment(
+    fetcher: &HttpFetcher,
+    fragment: Option<String>,
+    base_url: Option<&Url>,
+    preloaded_images: &mut HashMap<String, Vec<u8>>,
+) -> Option<String> {
+    let html = fragment?;
+    let lower = html.to_ascii_lowercase();
+    if base_url.is_none() && !lower.contains("http://") && !lower.contains("https://") {
+        return Some(html);
+    }
+    let hydrated = fetcher.hydrate_remote_assets(&html, base_url, None).await;
+    preloaded_images.extend(hydrated.images);
+    Some(hydrated.html)
+}
+
 fn validate_custom_page_dims(width_mm: Option<f32>, height_mm: Option<f32>) -> Option<String> {
     if let Some(w) = width_mm
         && (!w.is_finite() || w <= 0.0)
@@ -562,7 +757,17 @@ fn strip_data_uri_prefix(s: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use tokio::net::TcpListener;
+
     use super::*;
+
+    const TINY_PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0xDA, 0x63, 0x64,
+        0xF8, 0xCF, 0x50, 0x0F, 0x00, 0x03, 0x86, 0x01, 0x80, 0x5A, 0x34, 0x7D, 0x6B, 0x00, 0x00,
+        0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
 
     #[test]
     fn json_requests_deserialize_thermal_presets_and_custom_dimensions() {
@@ -586,5 +791,118 @@ mod tests {
         assert_eq!(img_req.page_width_mm, Some(76.5));
         assert_eq!(img_req.page_height_mm, Some(120.0));
         assert!(img_req.long_image);
+    }
+
+    #[tokio::test]
+    async fn post_render_fetches_authenticated_url_and_returns_pdf() {
+        // Spawn a protected remote report server.
+        let report_app = Router::new()
+            .route(
+                "/report",
+                get(|headers: HeaderMap| async move {
+                    if headers
+                        .get(header::AUTHORIZATION)
+                        .and_then(|v| v.to_str().ok())
+                        != Some("Bearer secret")
+                    {
+                        return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                    }
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                        r#"<!DOCTYPE html><html><head><link rel="stylesheet" href="/style.css" /></head>
+                        <body><h1>Authenticated URL</h1><img src="/logo.png" width="24" height="24" /></body></html>"#,
+                    )
+                        .into_response()
+                }),
+            )
+            .route(
+                "/style.css",
+                get(|headers: HeaderMap| async move {
+                    if headers
+                        .get(header::AUTHORIZATION)
+                        .and_then(|v| v.to_str().ok())
+                        != Some("Bearer secret")
+                    {
+                        return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                    }
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "text/css")],
+                        "h1 { color: #0f766e; }",
+                    )
+                        .into_response()
+                }),
+            )
+            .route(
+                "/logo.png",
+                get(|headers: HeaderMap| async move {
+                    if headers
+                        .get(header::AUTHORIZATION)
+                        .and_then(|v| v.to_str().ok())
+                        != Some("Bearer secret")
+                    {
+                        return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+                    }
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "image/png")],
+                        TINY_PNG.to_vec(),
+                    )
+                        .into_response()
+                }),
+            );
+        let report_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let report_addr = report_listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(report_listener, report_app).await.unwrap();
+        });
+
+        // Spawn wkrs HTTP server.
+        let wkrs_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let wkrs_addr = wkrs_listener.local_addr().unwrap();
+        let router = build_router(RenderOptions::default());
+        tokio::spawn(async move {
+            axum::serve(wkrs_listener, router).await.unwrap();
+        });
+
+        let client = reqwest::Client::new();
+        let ok_payload = serde_json::json!({
+            "url": format!("http://{report_addr}/report"),
+            "headers": { "Authorization": "Bearer secret" }
+        })
+        .to_string();
+        let resp = client
+            .post(format!("http://{wkrs_addr}/render"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(ok_payload)
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status();
+        let ct = resp
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let body = resp.bytes().await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "unexpected status {status}: {}",
+            String::from_utf8_lossy(&body)
+        );
+        assert_eq!(ct.as_deref(), Some("application/pdf"));
+        assert!(body.starts_with(b"%PDF-"));
+
+        // Verify missing both html and url returns 400 Bad Request.
+        let bad_resp = client
+            .post(format!("http://{wkrs_addr}/render"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body("{}")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST);
     }
 }

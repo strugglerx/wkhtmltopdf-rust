@@ -62,7 +62,7 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `<INPUT>` | — | 正文输入 HTML 文件路径（未指定 `--serve` 时必填） |
+| `<INPUT>` | — | 正文输入 HTML 文件路径或 `http(s)://` URL（未指定 `--serve` 时必填） |
 | `<OUTPUT>` | — | 输出 PDF 文件路径（未指定 `--serve` 时必填，会自动创建父目录） |
 
 ### 多文档组装（封面 / 封底 / 目录）
@@ -145,6 +145,15 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--margin-bottom <MM>` | `15.0` | 下边距（毫米） |
 | `--margin-left <MM>` | `15.0` | 左边距（毫米） |
 | `--font-dir <DIR>` | — | 额外字体目录（递归扫描 `.ttf`、`.otf`、`.ttc`、`.otc`，优先级高于系统字体） |
+
+### HTTP/HTTPS URL 输入与远程资源抓取
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `-H, --custom-header <KEY:VALUE>` | — | 自定义 HTTP 请求头（可重复；别名 `--header`），**仅**发送到同源 URL |
+| `--cookie <COOKIE>` | — | 自定义 HTTP `Cookie` 条目（可重复，如 `sid=abc`），**仅**发送到同源 URL |
+| `--http-timeout <SECS>` | `15` | 抓取远程 URL 与子资源的超时时间（秒） |
+| `--insecure` | `false` | 允许内网 HTTPS 自签名证书 |
 
 ### HTTP 服务
 
@@ -424,6 +433,25 @@ wkrs \
 wkrs --page-width 100 --page-height 150 --margin-top 3 --margin-right 3 --margin-bottom 3 --margin-left 3 label.html label.pdf
 ```
 
+### 直接渲染 HTTP/HTTPS URL 与同源凭证隔离
+
+`INPUT` 以及 `--cover`、`--back-cover`、`--header-html`、`--footer-html`、`--toc-css`、`--toc-html`、`--toc-header-html`、`--toc-footer-html`、`--stamp`、`--paging-seal` 均支持直接传入 `http://` 或 `https://` URL（底层采用纯 Rust `reqwest` + `rustls-tls`，`wkrs-core` 保持零网络依赖）：
+
+```bash
+# 直接渲染带鉴权的内网报表 URL（支持自定义 Header、Cookie 与自签名证书）
+wkrs \
+  https://intranet.corp.local/reports/q4 \
+  q4.pdf \
+  -H "Authorization: Bearer $TOKEN" \
+  --cookie "session_id=abc123" \
+  --http-timeout 20 \
+  --insecure \
+  --toc
+```
+
+- **自动远程资源水合**：自动抓取外部 `<link rel="stylesheet">` 并内联为 `<style>`，同时预抓取正文、封面、页眉与页脚中的远程 `<img src="...">`（按 URL 自动去重）。
+- **严格同源凭证隔离**：重定向按跳手动校验（最多 10 跳），仅当目标与页面同源（`scheme + host + port`）时才附加自定义 `headers`/`cookies`，绝不将鉴权 Token 泄露给第三方 CDN 或跨源跳转目标。
+
 ### 浏览器 / WebAssembly（`crates/wkrs-wasm`）
 
 `wkrs-core` 可在无系统字体依赖下直接编译至浏览器 WebAssembly（WASM）。零 CDN 浏览器 Web Worker 示例见 [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md)：
@@ -487,11 +515,11 @@ curl http://127.0.0.1:8080/health
 
 ### `POST /render`
 
-`POST /render` 成功时返回 `200 OK` 及二进制 PDF（`Content-Type: application/pdf`）。非法 JSON、非 UTF-8 请求体或空 `html` 返回 `400 Bad Request`；渲染异常返回 `500 Internal Server Error`。
+`POST /render` 成功时返回 `200 OK` 及二进制 PDF（`Content-Type: application/pdf`）。非法 JSON、非 UTF-8 请求体、缺少 `html`/`url` 或无效 URL 返回 `400 Bad Request`；上游 URL 抓取失败返回 `502 Bad Gateway`；渲染异常返回 `500 Internal Server Error`。
 
 ### `POST /render-image`
 
-直接将 HTML/CSS 导出为 PNG 或 JPEG（`200 OK`，`Content-Type: image/png` 或 `image/jpeg`）。支持原始 `text/html`（默认 144 DPI PNG）或 `application/json`（字段：`html`、`format` `"png"|"jpeg"`、`dpi`、`quality` `1..=100`、`long_image`、`page`、`page_size` 含 `"58mm"`/`"80mm"`/`"100x180"`、`page_width_mm`、`page_height_mm`、`orientation`、`margin_{top,right,bottom,left}`）。
+直接将 HTML/CSS 导出为 PNG 或 JPEG（`200 OK`，`Content-Type: image/png` 或 `image/jpeg`）。支持原始 `text/html`（默认 144 DPI PNG）或 `application/json`（字段：`html` 或 `url`、`headers`、`cookies`、`http_timeout`、`insecure`、`format` `"png"|"jpeg"`、`dpi`、`quality` `1..=100`、`long_image`、`page`、`page_size` 含 `"58mm"`/`"80mm"`/`"100x180"`、`page_width_mm`、`page_height_mm`、`orientation`、`margin_{top,right,bottom,left}`）。
 
 ```bash
 curl -X POST http://127.0.0.1:8080/render-image \
@@ -503,7 +531,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### 官方 SDK
 
 - **Go SDK**：[`sdks/go/`](../sdks/go/README.md)（`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`，Go 1.22+，纯标准库）
-- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.3.0`，零运行时依赖）
+- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.4.0`，零运行时依赖）
 
 #### 模式一：原始 HTML（`Content-Type: text/html`，默认）
 
@@ -516,11 +544,16 @@ curl -X POST http://127.0.0.1:8080/render \
 
 #### 模式二：完整 JSON 请求（`Content-Type: application/json`）
 
-除 `html` 外均为可选字段：
+至少提供 `html` 或 `url` 之一，其余均为可选字段：
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `html` | `string` | *（必填）* | 正文 HTML 字符串 |
+| `html` | `string` | `null` | 正文 HTML 字符串（未提供 `url` 时必填） |
+| `url` | `string` | `null` | 远程 `http(s)://` URL，自动抓取页面并预加载远程 CSS/图片 |
+| `headers` | `object`（`map<string,string>`） | `null` | 自定义 HTTP 请求头，仅发送到同源 URL |
+| `cookies` | `string[]` | `null` | 自定义 HTTP Cookie 列表，仅发送到同源 URL |
+| `http_timeout` | `u64`（秒） | `15` | 抓取远程 URL 与资源的超时时间 |
+| `insecure` | `bool` | `false` | 是否允许内网 HTTPS 自签名证书 |
 | `cover_html` | `string` | `null` | 全出血封面 HTML |
 | `back_cover_html` | `string` | `null` | 全出血封底 HTML |
 | `toc` | `bool` | `false` | 是否启用自动目录 |

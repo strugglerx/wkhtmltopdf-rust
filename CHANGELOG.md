@@ -2,6 +2,15 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.4.0] - 2026-12-27
+
+### Added
+- **Direct HTTP/HTTPS URL Input (`wkrs https://... out.pdf`)**: `INPUT` and auxiliary flags (`--cover`, `--back-cover`, `--header-html`, `--footer-html`, `--toc-css`, `--toc-html`, `--toc-header-html`, `--toc-footer-html`, `--stamp`, `--paging-seal`) now accept `http://` and `https://` URLs directly using a pure-Rust `reqwest` (`rustls-tls`) fetcher in `crates/wkrs-cli/src/fetch.rs`, keeping `wkrs-core` 100% network-free and Browser WebAssembly compatible.
+- **Custom Auth Headers, Cookies & Intranet TLS Controls**: Added `-H` / `--custom-header <KEY:VALUE>` (alias `--header`), `--cookie <COOKIE>`, `--http-timeout <SECS>` (default `15`), and `--insecure` (self-signed intranet TLS) on CLI, plus `url`, `headers`, `cookies`, `http_timeout`, and `insecure` on both `POST /render` and `POST /render-image`.
+- **Same-Origin Credential Isolation**: Every redirect hop and subresource fetch verifies same-origin (`scheme + host + port`) against the page origin so `Authorization`, `Cookie`, and custom tokens are **never leaked** to third-party CDNs or cross-origin redirects.
+- **Remote CSS & Image Hydration**: Automatically fetches and inlines `<link rel="stylesheet">` stylesheets and preloads remote `<img src="...">` assets into `RenderOptions.preloaded_images` (with per-URL deduplication) across body, covers, headers, and footers.
+- **Full Go & Java SDK Parity**: Added `URL`, `Headers`, `Cookies`, `HTTPTimeout`, and `Insecure` support to both HTTP and CLI clients in `sdks/go/` and `sdks/java/` (bumped to `0.4.0`).
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

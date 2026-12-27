@@ -47,10 +47,18 @@ func Uint8(v uint8) *uint8 { return &v }
 // Int returns a pointer to v for optional int fields.
 func Int(v int) *int { return &v }
 
+// Bool returns a pointer to v for optional bool fields.
+func Bool(v bool) *bool { return &v }
+
 // RenderOptions mirrors wkrs HTTP `POST /render` JSON payload (`RenderJsonRequest`)
 // and corresponding CLI flags.
 type RenderOptions struct {
-	HTML string `json:"html"`
+	HTML        string            `json:"html,omitempty"`
+	URL         string            `json:"url,omitempty"`
+	Headers     map[string]string `json:"headers,omitempty"`
+	Cookies     []string          `json:"cookies,omitempty"`
+	HTTPTimeout *int              `json:"http_timeout,omitempty"`
+	Insecure    *bool             `json:"insecure,omitempty"`
 
 	PageSize     PageSize    `json:"page_size,omitempty"`
 	PageWidthMM  *float32    `json:"page_width_mm,omitempty"`
@@ -112,8 +120,11 @@ type RenderOptions struct {
 }
 
 func (o RenderOptions) validate() error {
-	if strings.TrimSpace(o.HTML) == "" {
-		return fmt.Errorf("wkrs: html must not be empty")
+	if strings.TrimSpace(o.HTML) == "" && strings.TrimSpace(o.URL) == "" {
+		return fmt.Errorf("wkrs: either html or url must be provided")
+	}
+	if o.HTTPTimeout != nil && *o.HTTPTimeout <= 0 {
+		return fmt.Errorf("wkrs: http_timeout must be positive, got %d", *o.HTTPTimeout)
 	}
 	if o.TOCDepth != 0 && (o.TOCDepth < 1 || o.TOCDepth > 3) {
 		return fmt.Errorf("wkrs: toc_depth must be between 1 and 3, got %d", o.TOCDepth)
@@ -130,8 +141,13 @@ func (o RenderOptions) validate() error {
 // ImageOptions mirrors wkrs HTTP `POST /render-image` JSON payload
 // and corresponding CLI flags (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`).
 type ImageOptions struct {
-	HTML         string      `json:"html"`
-	Format       ImageFormat `json:"format,omitempty"`
+	HTML         string            `json:"html,omitempty"`
+	URL          string            `json:"url,omitempty"`
+	Headers      map[string]string `json:"headers,omitempty"`
+	Cookies      []string          `json:"cookies,omitempty"`
+	HTTPTimeout  *int              `json:"http_timeout,omitempty"`
+	Insecure     *bool             `json:"insecure,omitempty"`
+	Format       ImageFormat       `json:"format,omitempty"`
 	DPI          *float32    `json:"dpi,omitempty"`
 	Quality      *uint8      `json:"quality,omitempty"`
 	LongImage    bool        `json:"long_image,omitempty"`
@@ -161,8 +177,11 @@ func (o ImageOptions) resolvedFormat() (ImageFormat, error) {
 }
 
 func (o ImageOptions) validate() error {
-	if strings.TrimSpace(o.HTML) == "" {
-		return fmt.Errorf("wkrs: html must not be empty")
+	if strings.TrimSpace(o.HTML) == "" && strings.TrimSpace(o.URL) == "" {
+		return fmt.Errorf("wkrs: either html or url must be provided")
+	}
+	if o.HTTPTimeout != nil && *o.HTTPTimeout <= 0 {
+		return fmt.Errorf("wkrs: http_timeout must be positive, got %d", *o.HTTPTimeout)
 	}
 	if _, err := o.resolvedFormat(); err != nil {
 		return err

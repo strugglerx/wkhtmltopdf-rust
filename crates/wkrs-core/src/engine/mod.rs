@@ -8,6 +8,7 @@ pub mod pdf;
 #[cfg(feature = "raster")]
 pub mod raster;
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -66,6 +67,9 @@ pub struct RenderOptions {
     /// Additional in-memory font files (`.ttf`/`.otf`/`.ttc`) registered directly into Parley
     /// (primary font loading path for WebAssembly / browser workers).
     pub custom_fonts: Vec<Vec<u8>>,
+    /// Pre-fetched remote images keyed by HTML-decoded `<img src="...">` attribute value
+    /// (populated by `wkrs-cli`'s native HTTP fetcher; keeps `wkrs-core` WASM-portable).
+    pub preloaded_images: Arc<HashMap<String, Vec<u8>>>,
     /// Optional explicit page height override in PDF points (used for continuous `--long-image` mode).
     pub custom_page_height_pt: Option<f32>,
 }
@@ -79,6 +83,7 @@ impl Default for RenderOptions {
             font_dir: None,
             base_dir: None,
             custom_fonts: Vec::new(),
+            preloaded_images: Arc::new(HashMap::new()),
             custom_page_height_pt: None,
         }
     }

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -6,8 +7,10 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
+use url::Url;
 
 use wkrs_cli::cli::{Cli, CliOutputFormat};
+use wkrs_cli::fetch::{HttpClientOptions, HttpFetcher, is_http_url, parse_header_kv};
 use wkrs_cli::server;
 use wkrs_core::engine::chrome::ChromeConfig;
 use wkrs_core::engine::raster::{OutputImageFormat, RasterOptions, rasterize_pdf_pages};
@@ -43,6 +46,7 @@ async fn main() -> Result<()> {
         font_dir: cli.font_dir.clone(),
         base_dir: None,
         custom_fonts: Vec::new(),
+        preloaded_images: Arc::new(HashMap::new()),
         custom_page_height_pt: None,
     };
 
@@ -50,64 +54,121 @@ async fn main() -> Result<()> {
         return server::run_server(&cli.host, cli.port, options).await;
     }
 
-    let input_path = match &cli.input {
+    let input_src = match cli.input.as_deref() {
         Some(p) => p,
-        None => bail!("missing INPUT HTML path (or pass --serve to start HTTP mode)"),
+        None => bail!("missing INPUT HTML path or URL (or pass --serve to start HTTP mode)"),
     };
     let output_path = match &cli.output {
         Some(p) => p,
-        None => bail!("missing OUTPUT PDF path (or pass --serve to start HTTP mode)"),
+        None => bail!("missing OUTPUT path (or pass --serve to start HTTP mode)"),
     };
 
-    options.base_dir = input_path.parent().map(|p| {
-        if p.as_os_str().is_empty() {
-            Path::new(".").to_path_buf()
-        } else {
-            p.to_path_buf()
-        }
-    });
+    let parsed_headers = cli
+        .custom_headers
+        .iter()
+        .map(|raw| parse_header_kv(raw))
+        .collect::<Result<Vec<_>>>()?;
+    let http_opts = HttpClientOptions {
+        headers: parsed_headers,
+        cookies: cli.cookies.clone(),
+        timeout_secs: cli.http_timeout,
+        insecure: cli.insecure,
+    };
+    let fetcher = HttpFetcher::new(&http_opts)?;
 
-    let body_html = read_text_file(input_path, "input HTML")?;
-    let cover_html = cli
-        .cover
-        .as_deref()
-        .map(|p| read_text_file(p, "cover HTML"))
-        .transpose()?;
-    let back_cover_html = cli
-        .back_cover
-        .as_deref()
-        .map(|p| read_text_file(p, "back cover HTML"))
-        .transpose()?;
-    let toc_css = cli
-        .toc_css
-        .as_deref()
-        .map(|p| read_text_file(p, "TOC CSS"))
-        .transpose()?;
-    let toc_html = cli
-        .toc_html
-        .as_deref()
-        .map(|p| read_text_file(p, "TOC HTML template"))
-        .transpose()?;
-    let toc_header_html = cli
-        .toc_header_html
-        .as_deref()
-        .map(|p| read_text_file(p, "TOC header HTML"))
-        .transpose()?;
-    let toc_footer_html = cli
-        .toc_footer_html
-        .as_deref()
-        .map(|p| read_text_file(p, "TOC footer HTML"))
-        .transpose()?;
-    let header_html = cli
-        .header_html
-        .as_deref()
-        .map(|p| read_text_file(p, "header HTML"))
-        .transpose()?;
-    let footer_html = cli
-        .footer_html
-        .as_deref()
-        .map(|p| read_text_file(p, "footer HTML"))
-        .transpose()?;
+    let (raw_body_html, page_base_url) = if is_http_url(input_src) {
+        let (html, final_url) = fetcher.fetch_text(input_src).await?;
+        (html, Some(final_url))
+    } else {
+        let input_path = Path::new(input_src);
+        options.base_dir = input_path.parent().map(|p| {
+            if p.as_os_str().is_empty() {
+                Path::new(".").to_path_buf()
+            } else {
+                p.to_path_buf()
+            }
+        });
+        (read_text_file(input_path, "input HTML")?, None)
+    };
+
+    let mut preloaded_images: HashMap<String, Vec<u8>> = HashMap::new();
+    let body_html = hydrate_if_needed(
+        &fetcher,
+        raw_body_html,
+        page_base_url.as_ref(),
+        options.base_dir.as_deref(),
+        &mut preloaded_images,
+    )
+    .await;
+
+    let cover_html = load_optional_hydrated_html(
+        &fetcher,
+        cli.cover.as_deref(),
+        page_base_url.as_ref(),
+        "cover HTML",
+        &mut preloaded_images,
+    )
+    .await?;
+    let back_cover_html = load_optional_hydrated_html(
+        &fetcher,
+        cli.back_cover.as_deref(),
+        page_base_url.as_ref(),
+        "back cover HTML",
+        &mut preloaded_images,
+    )
+    .await?;
+    let toc_css = load_optional_text_source(
+        &fetcher,
+        cli.toc_css.as_deref(),
+        page_base_url.as_ref(),
+        "TOC CSS",
+    )
+    .await?
+    .map(|(css, _)| css);
+    let toc_html = load_optional_hydrated_html(
+        &fetcher,
+        cli.toc_html.as_deref(),
+        page_base_url.as_ref(),
+        "TOC HTML template",
+        &mut preloaded_images,
+    )
+    .await?;
+    let toc_header_html = load_optional_hydrated_html(
+        &fetcher,
+        cli.toc_header_html.as_deref(),
+        page_base_url.as_ref(),
+        "TOC header HTML",
+        &mut preloaded_images,
+    )
+    .await?;
+    let toc_footer_html = load_optional_hydrated_html(
+        &fetcher,
+        cli.toc_footer_html.as_deref(),
+        page_base_url.as_ref(),
+        "TOC footer HTML",
+        &mut preloaded_images,
+    )
+    .await?;
+    let header_html = load_optional_hydrated_html(
+        &fetcher,
+        cli.header_html.as_deref(),
+        page_base_url.as_ref(),
+        "header HTML",
+        &mut preloaded_images,
+    )
+    .await?;
+    let footer_html = load_optional_hydrated_html(
+        &fetcher,
+        cli.footer_html.as_deref(),
+        page_base_url.as_ref(),
+        "footer HTML",
+        &mut preloaded_images,
+    )
+    .await?;
+
+    if !preloaded_images.is_empty() {
+        options.preloaded_images = Arc::new(preloaded_images);
+    }
 
     let watermark = cli.watermark.and_then(|text| {
         let trimmed = text.trim();
@@ -125,8 +186,9 @@ async fn main() -> Result<()> {
     });
 
     let stamp = match cli.stamp.as_deref() {
-        Some(path) => {
-            let png = read_binary_file(path, "stamp PNG")?;
+        Some(src) => {
+            let png =
+                load_binary_source(&fetcher, src, page_base_url.as_ref(), "stamp PNG").await?;
             let page_spec = StampPageSpec::parse(&cli.stamp_pages)?;
             Some(StampConfig {
                 image_png: Arc::new(png),
@@ -142,8 +204,9 @@ async fn main() -> Result<()> {
     };
 
     let paging_seal = match cli.paging_seal.as_deref() {
-        Some(path) => {
-            let png = read_binary_file(path, "paging seal PNG")?;
+        Some(src) => {
+            let png = load_binary_source(&fetcher, src, page_base_url.as_ref(), "paging seal PNG")
+                .await?;
             Some(PagingSealConfig {
                 image_png: Arc::new(png),
                 width_mm: cli.paging_seal_width,
@@ -202,14 +265,13 @@ async fn main() -> Result<()> {
 
     match output_format {
         CliOutputFormat::Pdf => {
-            let pdf_bytes = render_document(&request).with_context(|| {
-                format!("failed to render HTML to PDF: {}", input_path.display())
-            })?;
+            let pdf_bytes = render_document(&request)
+                .with_context(|| format!("failed to render HTML to PDF: {input_src}"))?;
             fs::write(output_path, &pdf_bytes).with_context(|| {
                 format!("failed to write output PDF file: {}", output_path.display())
             })?;
             info!(
-                input = %input_path.display(),
+                input = input_src,
                 output = %output_path.display(),
                 bytes = pdf_bytes.len(),
                 "rendered PDF successfully"
@@ -223,18 +285,11 @@ async fn main() -> Result<()> {
             };
 
             let pdf_bytes = if cli.long_image {
-                render_long_image_pdf(&request).with_context(|| {
-                    format!(
-                        "failed to render long-image layout: {}",
-                        input_path.display()
-                    )
-                })?
+                render_long_image_pdf(&request)
+                    .with_context(|| format!("failed to render long-image layout: {input_src}"))?
             } else {
                 render_document(&request).with_context(|| {
-                    format!(
-                        "failed to render HTML to PDF for rasterization: {}",
-                        input_path.display()
-                    )
+                    format!("failed to render HTML to PDF for rasterization: {input_src}")
                 })?
             };
 
@@ -251,7 +306,7 @@ async fn main() -> Result<()> {
                     format!("failed to write output image: {}", output_path.display())
                 })?;
                 info!(
-                    input = %input_path.display(),
+                    input = input_src,
                     output = %output_path.display(),
                     width = pages[0].width,
                     height = pages[0].height,
@@ -266,7 +321,7 @@ async fn main() -> Result<()> {
                         format!("failed to write output image page: {}", page_path.display())
                     })?;
                     info!(
-                        input = %input_path.display(),
+                        input = input_src,
                         output = %page_path.display(),
                         page = page.page_number,
                         width = page.width,
@@ -280,6 +335,104 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+async fn hydrate_if_needed(
+    fetcher: &HttpFetcher,
+    html: String,
+    base_url: Option<&Url>,
+    base_dir: Option<&Path>,
+    preloaded_images: &mut HashMap<String, Vec<u8>>,
+) -> String {
+    let lower = html.to_ascii_lowercase();
+    let needs_hydration = base_url.is_some()
+        || lower.contains("http://")
+        || lower.contains("https://")
+        || (base_dir.is_some() && lower.contains("<link"));
+    if !needs_hydration {
+        return html;
+    }
+    let hydrated = fetcher
+        .hydrate_remote_assets(&html, base_url, base_dir)
+        .await;
+    preloaded_images.extend(hydrated.images);
+    hydrated.html
+}
+
+async fn load_optional_text_source(
+    fetcher: &HttpFetcher,
+    source: Option<&str>,
+    page_origin: Option<&Url>,
+    label: &str,
+) -> Result<Option<(String, Option<Url>)>> {
+    let Some(src) = source else {
+        return Ok(None);
+    };
+    if is_http_url(src) {
+        let parsed =
+            Url::parse(src.trim()).with_context(|| format!("invalid {label} URL: {src}"))?;
+        let bytes = fetcher
+            .fetch_bytes(&parsed, page_origin)
+            .await
+            .with_context(|| format!("failed to fetch {label} from {parsed}"))?;
+        let text = String::from_utf8(bytes)
+            .with_context(|| format!("{label} at {parsed} is not valid UTF-8"))?;
+        Ok(Some((text, Some(parsed))))
+    } else {
+        let text = read_text_file(Path::new(src), label)?;
+        Ok(Some((text, None)))
+    }
+}
+
+async fn load_optional_hydrated_html(
+    fetcher: &HttpFetcher,
+    source: Option<&str>,
+    page_origin: Option<&Url>,
+    label: &str,
+    preloaded_images: &mut HashMap<String, Vec<u8>>,
+) -> Result<Option<String>> {
+    let Some((html, asset_url)) =
+        load_optional_text_source(fetcher, source, page_origin, label).await?
+    else {
+        return Ok(None);
+    };
+    let base_dir = source
+        .filter(|s| !is_http_url(s))
+        .and_then(|s| Path::new(s).parent())
+        .map(|p| {
+            if p.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                p
+            }
+        });
+    let hydrated = hydrate_if_needed(
+        fetcher,
+        html,
+        asset_url.as_ref().or(page_origin),
+        base_dir,
+        preloaded_images,
+    )
+    .await;
+    Ok(Some(hydrated))
+}
+
+async fn load_binary_source(
+    fetcher: &HttpFetcher,
+    source: &str,
+    page_origin: Option<&Url>,
+    label: &str,
+) -> Result<Vec<u8>> {
+    if is_http_url(source) {
+        let parsed =
+            Url::parse(source.trim()).with_context(|| format!("invalid {label} URL: {source}"))?;
+        fetcher
+            .fetch_bytes(&parsed, page_origin)
+            .await
+            .with_context(|| format!("failed to fetch {label} from {parsed}"))
+    } else {
+        read_binary_file(Path::new(source), label)
+    }
 }
 
 fn resolve_output_format(explicit: Option<CliOutputFormat>, output_path: &Path) -> CliOutputFormat {

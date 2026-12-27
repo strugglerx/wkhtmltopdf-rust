@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -75,9 +76,25 @@ pub struct LoadedImage {
 /// (`data:image/png;base64,...`, `data:image/jpeg;base64,...`) or a local file path
 /// (resolved relative to `base_dir` when present).
 pub fn load_image_src(src: &str, base_dir: Option<&Path>) -> Option<LoadedImage> {
+    load_image_src_with_cache(src, base_dir, None)
+}
+
+/// Resolves an HTML `<img src="...">` attribute checking `preloaded` remote image bytes
+/// first, then Base64 `data:` URIs, then local file paths relative to `base_dir`.
+pub fn load_image_src_with_cache(
+    src: &str,
+    base_dir: Option<&Path>,
+    preloaded: Option<&HashMap<String, Vec<u8>>>,
+) -> Option<LoadedImage> {
     let trimmed = src.trim();
     if trimmed.is_empty() {
         return None;
+    }
+
+    if let Some(cache) = preloaded
+        && let Some(bytes) = cache.get(trimmed)
+    {
+        return parse_image_bytes(bytes.clone());
     }
 
     let raw_bytes = if let Some(rest) = trimmed.strip_prefix("data:") {

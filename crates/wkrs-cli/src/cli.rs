@@ -11,21 +11,21 @@ use wkrs_core::{Orientation, PageSize, TocTheme};
     about = "Pure-Rust HTML/CSS to Vector PDF rendering engine (wkhtmltopdf replacement)"
 )]
 pub struct Cli {
-    /// Input HTML file path (required unless --serve is set)
+    /// Input HTML file path or http(s):// URL (required unless --serve is set)
     #[arg(value_name = "INPUT")]
-    pub input: Option<PathBuf>,
+    pub input: Option<String>,
 
-    /// Output PDF file path (required unless --serve is set)
+    /// Output PDF/PNG/JPEG file path (required unless --serve is set)
     #[arg(value_name = "OUTPUT")]
     pub output: Option<PathBuf>,
 
-    /// Optional cover HTML file to prepend before the document body (full-bleed, no header/footer)
-    #[arg(long, value_name = "HTML_FILE")]
-    pub cover: Option<PathBuf>,
+    /// Optional cover HTML file or http(s):// URL to prepend before the document body (full-bleed, no header/footer)
+    #[arg(long, value_name = "HTML_OR_URL")]
+    pub cover: Option<String>,
 
-    /// Optional back cover HTML file to append after the document body (full-bleed, no header/footer)
-    #[arg(long, value_name = "HTML_FILE")]
-    pub back_cover: Option<PathBuf>,
+    /// Optional back cover HTML file or http(s):// URL to append after the document body (full-bleed, no header/footer)
+    #[arg(long, value_name = "HTML_OR_URL")]
+    pub back_cover: Option<String>,
 
     /// Generate an automatic Table of Contents from h1~h3 headings
     #[arg(long, alias = "toc")]
@@ -47,33 +47,33 @@ pub struct Cli {
     #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(1..=3))]
     pub toc_depth: u8,
 
-    /// Custom CSS file appended to the generated Table of Contents stylesheet
-    #[arg(long, value_name = "CSS_FILE")]
-    pub toc_css: Option<PathBuf>,
+    /// Custom CSS file or http(s):// URL appended to the generated Table of Contents stylesheet
+    #[arg(long, value_name = "CSS_OR_URL")]
+    pub toc_css: Option<String>,
 
-    /// Custom TOC HTML template file supporting {{toc_title}} and {{toc_items}} placeholders
-    #[arg(long, value_name = "HTML_FILE")]
-    pub toc_html: Option<PathBuf>,
+    /// Custom TOC HTML template file or http(s):// URL supporting {{toc_title}} and {{toc_items}} placeholders
+    #[arg(long, value_name = "HTML_OR_URL")]
+    pub toc_html: Option<String>,
 
     /// Render the configured running header/footer on Table of Contents pages as well
     #[arg(long)]
     pub toc_header_footer: bool,
 
-    /// Optional custom running header HTML file used only on TOC pages (implies --toc-header-footer)
-    #[arg(long, value_name = "HTML_FILE")]
-    pub toc_header_html: Option<PathBuf>,
+    /// Optional custom running header HTML file or http(s):// URL used only on TOC pages (implies --toc-header-footer)
+    #[arg(long, value_name = "HTML_OR_URL")]
+    pub toc_header_html: Option<String>,
 
-    /// Optional custom running footer HTML file used only on TOC pages (implies --toc-header-footer)
-    #[arg(long, value_name = "HTML_FILE")]
-    pub toc_footer_html: Option<PathBuf>,
+    /// Optional custom running footer HTML file or http(s):// URL used only on TOC pages (implies --toc-header-footer)
+    #[arg(long, value_name = "HTML_OR_URL")]
+    pub toc_footer_html: Option<String>,
 
-    /// Optional repeating header HTML file
-    #[arg(long, value_name = "HTML_FILE")]
-    pub header_html: Option<PathBuf>,
+    /// Optional repeating header HTML file or http(s):// URL
+    #[arg(long, value_name = "HTML_OR_URL")]
+    pub header_html: Option<String>,
 
-    /// Optional repeating footer HTML file
-    #[arg(long, value_name = "HTML_FILE")]
-    pub footer_html: Option<PathBuf>,
+    /// Optional repeating footer HTML file or http(s):// URL
+    #[arg(long, value_name = "HTML_OR_URL")]
+    pub footer_html: Option<String>,
 
     /// Left-aligned header text (used when --header-html is not set)
     #[arg(long)]
@@ -143,9 +143,9 @@ pub struct Cli {
     #[arg(long, default_value_t = 28.0)]
     pub watermark_size: f32,
 
-    /// Transparent PNG official stamp/seal image file
-    #[arg(long, value_name = "PNG_FILE")]
-    pub stamp: Option<PathBuf>,
+    /// Transparent PNG official stamp/seal image file or http(s):// URL
+    #[arg(long, value_name = "PNG_OR_URL")]
+    pub stamp: Option<String>,
 
     /// Pages receiving the official stamp (last, first, all, or 1,3,5-7)
     #[arg(long, default_value = "last")]
@@ -171,9 +171,9 @@ pub struct Cli {
     #[arg(long, default_value_t = -6.0, allow_hyphen_values = true)]
     pub stamp_angle: f32,
 
-    /// Cross-page paging seal (骑缝章) PNG image sliced across the right edge of body pages
-    #[arg(long, value_name = "PNG_FILE")]
-    pub paging_seal: Option<PathBuf>,
+    /// Cross-page paging seal (骑缝章) PNG image file or http(s):// URL sliced across the right edge of body pages
+    #[arg(long, value_name = "PNG_OR_URL")]
+    pub paging_seal: Option<String>,
 
     /// Full (un-sliced) paging seal width in millimeters
     #[arg(long, default_value_t = 42.0)]
@@ -242,6 +242,27 @@ pub struct Cli {
     /// Additional directory to scan for TTF/OTF/TTC fonts (takes priority over system fonts)
     #[arg(long, value_name = "DIR")]
     pub font_dir: Option<PathBuf>,
+
+    /// Custom HTTP request header (repeatable, "Name: Value") sent only to same-origin URLs
+    #[arg(
+        short = 'H',
+        long = "custom-header",
+        alias = "header",
+        value_name = "KEY:VALUE"
+    )]
+    pub custom_headers: Vec<String>,
+
+    /// Custom HTTP Cookie header entry (repeatable, e.g. "sid=abc") sent only to same-origin URLs
+    #[arg(long = "cookie", value_name = "COOKIE")]
+    pub cookies: Vec<String>,
+
+    /// Timeout in seconds for outbound HTTP/HTTPS fetches when rendering URLs or remote assets
+    #[arg(long = "http-timeout", default_value_t = 15, value_name = "SECS")]
+    pub http_timeout: u64,
+
+    /// Allow self-signed or invalid TLS certificates for internal/intranet HTTPS URLs
+    #[arg(long = "insecure")]
+    pub insecure: bool,
 
     /// Run as a persistent HTTP rendering server instead of one-shot CLI conversion
     #[arg(long)]

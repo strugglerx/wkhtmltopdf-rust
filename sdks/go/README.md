@@ -78,6 +78,20 @@ func main() {
 		log.Fatal(err)
 	}
 	_ = os.WriteFile("snapshot.png", png, 0o644)
+
+	// Render an authenticated HTTP/HTTPS URL directly (headers/cookies stay same-origin only)
+	urlPDF, err := client.RenderPDF(ctx, wkrs.RenderOptions{
+		URL:         "https://intranet.corp.local/reports/q4",
+		Headers:     map[string]string{"Authorization": "Bearer secret"},
+		Cookies:     []string{"sid=abc123"},
+		HTTPTimeout: wkrs.Int(20),
+		Insecure:    wkrs.Bool(true),
+		TOC:         true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	_ = os.WriteFile("remote_report.pdf", urlPDF, 0o644)
 }
 ```
 

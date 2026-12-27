@@ -1,5 +1,8 @@
 package io.github.wkrs;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * Minimal, zero-dependency JSON object writer with strict RFC 8259 string escaping.
  * Package-private helper for serializing {@link RenderRequest} and {@link ImageRequest}.
@@ -50,6 +53,50 @@ final class JsonWriter {
         }
         writeKey(name);
         sb.append(v);
+        return this;
+    }
+
+    JsonWriter field(String name, Map<String, String> value) {
+        if (value == null || value.isEmpty()) {
+            return this;
+        }
+        writeKey(name);
+        sb.append('{');
+        boolean first = true;
+        for (Map.Entry<String, String> entry : value.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null) {
+                continue;
+            }
+            if (!first) {
+                sb.append(',');
+            }
+            first = false;
+            writeString(entry.getKey());
+            sb.append(':');
+            writeString(entry.getValue());
+        }
+        sb.append('}');
+        return this;
+    }
+
+    JsonWriter field(String name, List<String> value) {
+        if (value == null || value.isEmpty()) {
+            return this;
+        }
+        writeKey(name);
+        sb.append('[');
+        boolean first = true;
+        for (String item : value) {
+            if (item == null) {
+                continue;
+            }
+            if (!first) {
+                sb.append(',');
+            }
+            first = false;
+            writeString(item);
+        }
+        sb.append(']');
         return this;
     }
 

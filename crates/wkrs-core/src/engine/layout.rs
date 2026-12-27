@@ -13,7 +13,7 @@ use parley::layout::PositionedLayoutItem;
 use tracing::debug;
 
 use crate::engine::fonts::SharedFontState;
-use crate::engine::images::{ImageFit, LoadedImage, load_image_src};
+use crate::engine::images::{ImageFit, LoadedImage, load_image_src_with_cache};
 use crate::engine::{
     BorderStyle, DisplayItem, DisplayList, FontHandle, HeadingAnchor, RenderOptions,
     RepeatingHeader, Rgba, ShapedGlyph,
@@ -326,7 +326,11 @@ pub fn layout_html_with_size_and_fonts(
     };
 
     let mut doc = HtmlDocument::from_html(html, config);
-    let node_images = preload_document_images(&mut doc, options.base_dir.as_deref());
+    let node_images = preload_document_images(
+        &mut doc,
+        options.base_dir.as_deref(),
+        &options.preloaded_images,
+    );
     doc.resolve(0.0);
 
     let mut ctx = WalkContext::new(fonts, PageBreakRules::from_html(html), node_images);
@@ -385,7 +389,11 @@ pub fn layout_chrome_slots(
     };
 
     let mut doc = HtmlDocument::from_html(combined_html, config);
-    let node_images = preload_document_images(&mut doc, options.base_dir.as_deref());
+    let node_images = preload_document_images(
+        &mut doc,
+        options.base_dir.as_deref(),
+        &options.preloaded_images,
+    );
     doc.resolve(0.0);
 
     let mut slot_nodes: Vec<(usize, usize)> = Vec::new();
@@ -907,14 +915,20 @@ fn parse_object_fit(dbg: &str) -> ImageFit {
 fn preload_document_images(
     doc: &mut BaseDocument,
     base_dir: Option<&Path>,
+    preloaded: &HashMap<String, Vec<u8>>,
 ) -> HashMap<usize, LoadedImage> {
     let mut pending: Vec<(usize, String)> = Vec::new();
     let root_id = doc.root_element().id;
     collect_img_sources(doc, root_id, &mut pending);
 
+    let cache = if preloaded.is_empty() {
+        None
+    } else {
+        Some(preloaded)
+    };
     let mut loaded = HashMap::new();
     for (node_id, src) in pending {
-        if let Some(img) = load_image_src(&src, base_dir) {
+        if let Some(img) = load_image_src_with_cache(&src, base_dir, cache) {
             doc.load_resource(Resource::Image(
                 node_id,
                 ImageType::Image,

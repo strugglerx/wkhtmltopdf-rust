@@ -77,7 +77,8 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
 - **Vector PDF & CJK subsetting via Krilla**: Emits crisp, selectable vector PDFs using [`krilla`](https://crates.io/crates/krilla) with shared single-pass font subsetting (including TTF/OTF/TTC collections for CJK text) and real nested PDF outline bookmarks.
 - **Native multi-document report pipeline**: Combines a full-bleed `--cover`, two-pass `--toc` (5 built-in themes: `word` default, `modern`, `classic`, `executive`, `minimal`, plus `--toc-subtitle`, `--toc-header-footer`, `--toc-depth`, `--toc-css`, `--toc-html`), dynamic running headers/footers, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), body content, and full-bleed `--back-cover` into one PDF document.
 - **Enterprise overlays & seals**: Built-in diagonal tiled text watermarks (`--watermark`), transparent PNG official stamps (`--stamp` with `--stamp-pages last|first|all|1,3-5`), and cross-page paging seals / 骑缝章 (`--paging-seal` sliced flush along the right edge of body pages).
-- **WebAssembly & built-in HTTP service**: Compiles to Browser WebAssembly (`crates/wkrs-wasm` + zero-CDN live browser playground at [**strugglerx.github.io/wkhtmltopdf-rust**](https://strugglerx.github.io/wkhtmltopdf-rust/) with auto-loaded 1.21 MiB SIL OFL 1.1 CJK font; see [WASM Guide](docs/WASM_GUIDE.md)) and ships a persistent Axum HTTP server (`--serve`, `POST /render`, `GET /health`) with full feature parity.
+- **HTTP/HTTPS URL input & remote assets**: Render live URLs directly (`wkrs https://... out.pdf`) with `-H` / `--custom-header`, `--cookie`, `--http-timeout`, and `--insecure`, automatically inlining remote stylesheets and preloading remote images with **strict same-origin credential isolation** (auth headers/cookies never leak to third-party CDNs or cross-origin redirects).
+- **WebAssembly & built-in HTTP service**: Compiles to Browser WebAssembly (`crates/wkrs-wasm` + zero-CDN live browser playground at [**strugglerx.github.io/wkhtmltopdf-rust**](https://strugglerx.github.io/wkhtmltopdf-rust/) with auto-loaded 1.21 MiB SIL OFL 1.1 CJK font; see [WASM Guide](docs/WASM_GUIDE.md)) and ships a persistent Axum HTTP server (`--serve`, `POST /render`, `POST /render-image`, `GET /health`) with full feature parity.
 
 ## Architecture (Cargo Workspace)
 
@@ -107,7 +108,8 @@ crates/
 │       ├── lib.rs         # CLI crate exports
 │       ├── main.rs        # Thin tracing init & CLI/HTTP dispatch
 │       ├── cli.rs         # clap CLI arguments
-│       └── server.rs      # Axum HTTP server (GET /health, POST /render)
+│       ├── fetch.rs       # Pure-Rust rustls HTTP/HTTPS fetcher & same-origin asset hydration
+│       └── server.rs      # Axum HTTP server (GET /health, POST /render, POST /render-image)
 └── wkrs-wasm/             # Browser WebAssembly cdylib (`render_pdf`)
     └── src/
         └── lib.rs         # wasm-bindgen entrypoint (zero system-font dependency)
@@ -146,7 +148,7 @@ Run `make help` to list all available targets (`build`, `release`, `demo`, `demo
 | --- | --- |
 | **Layout** | CSS Flexbox, CSS Grid (`grid-template-columns`, `gap`), HTML Tables (column widths, borders, zebra striping, automatic repeating `<thead>` across pages) |
 | **Visuals** | Rounded corners (`border-radius` on cards, badges, progress bars, image clip paths), background fills, per-side borders, box/text colors |
-| **Images (`<img>`)** | Local relative/absolute PNG & JPEG (zero-decode header sizing + Krilla XObject deduplication), Base64 `data:image/{png,jpeg,jpg};base64,...`, CSS `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), atomic unbreakable image pagination |
+| **Images (`<img>`) & Remote Assets** | Local relative/absolute PNG & JPEG, Base64 `data:image/{png,jpeg,jpg};base64,...`, remote `http(s)://` URLs (`INPUT`, covers, chrome, `<link rel="stylesheet">`, `<img>`) with same-origin auth isolation, CSS `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), atomic unbreakable image pagination |
 | **Pagination & Assembly** | Line-safe & row-safe slicing, `page-break-before: always` / `break-before: page`, `break-inside: avoid`, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), custom `--page-width`/`--page-height` & `58mm`/`80mm`/`100x180` thermal presets, full-bleed `--cover` & `--back-cover`, two-pass `--toc` (`--toc-theme word\|modern\|classic\|executive\|minimal`, `--toc-subtitle`, `--toc-header-footer`, `--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`), real `dotted`/`dashed` CSS borders, nested `/Outlines` PDF bookmarks |
 | **Enterprise Overlays** | Tiled diagonal text watermarks (`--watermark*`), transparent PNG official red stamps (`--stamp*`), cross-page paging seals / 骑缝章 (`--paging-seal*`) |
 | **Headers & Footers** | Batched dynamic `--header-html`/`--footer-html` & shorthand 3-column bars (`{{page}}`, `{{total_pages}}`, `{{title}}`, `{{section}}`, `{{date}}`, `[page]`, `[topage]`, `[title]`, `[section]`) |
@@ -185,7 +187,7 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `<INPUT>` | — | Input HTML file path (required unless `--serve` is set) |
+| `<INPUT>` | — | Input HTML file path or `http(s)://` URL (required unless `--serve` is set) |
 | `<OUTPUT>` | — | Output PDF file path (required unless `--serve` is set) |
 | `--cover <HTML_FILE>` | — | Full-bleed cover HTML file prepended before body (zero margins, no header/footer) |
 | `--back-cover <HTML_FILE>` | — | Full-bleed back cover HTML file appended after body (zero margins, no header/footer) |
@@ -231,6 +233,10 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--margin-bottom <MM>` | `15.0` | Bottom page margin in millimeters |
 | `--margin-left <MM>` | `15.0` | Left page margin in millimeters |
 | `--font-dir <DIR>` | — | Extra directory scanned for TTF/OTF/TTC fonts (takes priority over system fonts) |
+| `-H, --custom-header <K:V>` | — | Repeatable custom HTTP header (alias `--header`), sent only to same-origin URLs |
+| `--cookie <COOKIE>` | — | Repeatable HTTP cookie entry (e.g. `sid=abc`), sent only to same-origin URLs |
+| `--http-timeout <SECS>` | `15` | Timeout in seconds for outbound HTTP/HTTPS fetches |
+| `--insecure` | `false` | Allow self-signed TLS certificates for internal/intranet HTTPS URLs |
 | `--serve` | `false` | Run as a persistent HTTP rendering server |
 | `--host <HOST>` | `127.0.0.1` | Bind host address for `--serve` |
 | `--port <PORT>` | `8080` | Bind TCP port for `--serve` |
@@ -320,7 +326,7 @@ curl -X POST http://127.0.0.1:8080/render \
   -o out.pdf
 ```
 
-Additional supported JSON fields: `page_width_mm`, `page_height_mm`, `toc_subtitle`, `toc_theme`, `toc_css`, `toc_html`, `toc_header_footer`, `toc_header_html`, `toc_footer_html`, `header_html`, `footer_html`, `header_center`, `header_spacing`, `footer_left`, `footer_center`, `footer_spacing`, `page_offset`, `no_header_on_first_page`, `no_footer_on_first_page`, `watermark`, `watermark_{opacity,angle,size}`, `stamp_{base64,pages,width,right,bottom,opacity,angle}`, and `paging_seal_{base64,width,y,opacity}`. Margin and spacing fields are in millimeters. See [docs/USAGE.md](docs/USAGE.md) for the complete schema and migration guide.
+Additional supported JSON fields: `url` (alternative to `html`), `headers`, `cookies`, `http_timeout`, `insecure`, `page_width_mm`, `page_height_mm`, `toc_subtitle`, `toc_theme`, `toc_css`, `toc_html`, `toc_header_footer`, `toc_header_html`, `toc_footer_html`, `header_html`, `footer_html`, `header_center`, `header_spacing`, `footer_left`, `footer_center`, `footer_spacing`, `page_offset`, `no_header_on_first_page`, `no_footer_on_first_page`, `watermark`, `watermark_{opacity,angle,size}`, `stamp_{base64,pages,width,right,bottom,opacity,angle}`, and `paging_seal_{base64,width,y,opacity}`. Margin and spacing fields are in millimeters. See [docs/USAGE.md](docs/USAGE.md) for the complete schema and migration guide.
 
 ### Export Image (`POST /render-image`)
 
@@ -339,7 +345,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## Official SDKs
 
 - **Go SDK (`sdks/go/`)** — pure stdlib (`go 1.22`, `github.com/strugglerx/wkhtmltopdf-rust/sdks/go`), supports `HTTPClient` (`RenderPDF`, `RenderImage`, `Health`) and `CLIClient`. See [sdks/go/README.md](sdks/go/README.md).
-- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.3.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
+- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.4.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
 
 ```go
 // Go (HTTP)
@@ -372,8 +378,8 @@ byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
 - [x] Pure-Rust PNG/JPEG image export (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`)
 - [x] Zero-dep Go SDK ([`sdks/go/`](sdks/go/README.md)) & Java 11+ SDK ([`sdks/java/`](sdks/java/README.md))
 - [x] Custom `--page-width`/`--page-height` & thermal receipt/label presets (`58mm`, `80mm`, `100x180`, 203 DPI `--long-image`)
+- [x] Direct HTTP/HTTPS URL input, custom auth headers/cookies with same-origin isolation & remote CSS/image hydration
 - [ ] CSS `@page` rules and custom page-size overrides inside stylesheets
-- [ ] Optional remote asset/image loading policy for self-contained documents
 
 ## License
 

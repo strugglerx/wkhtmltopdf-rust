@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::path::Path;
 
 use anyhow::Result;
 
@@ -207,7 +206,7 @@ pub fn render_all_header_bands(
         &active_indices,
         content_w,
         available_h,
-        options.font_dir.as_deref(),
+        options,
         fonts,
     )?;
 
@@ -258,7 +257,7 @@ pub fn render_all_footer_bands(
         &active_indices,
         content_w,
         available_h,
-        options.font_dir.as_deref(),
+        options,
         fonts,
     )?;
 
@@ -286,7 +285,7 @@ fn layout_batched_bands(
     active_indices: &[usize],
     width_pt: f32,
     height_pt: f32,
-    font_dir: Option<&Path>,
+    base_options: &RenderOptions,
     fonts: &mut SharedFontState,
 ) -> Result<HashMap<usize, (Vec<crate::engine::DisplayItem>, f32)>> {
     let (head_styles, body_template) = split_template_head_and_body(template);
@@ -307,7 +306,9 @@ fn layout_batched_bands(
 
     let opts = RenderOptions {
         margins: Margins::zero(),
-        font_dir: font_dir.map(Path::to_path_buf),
+        font_dir: base_options.font_dir.clone(),
+        base_dir: base_options.base_dir.clone(),
+        preloaded_images: base_options.preloaded_images.clone(),
         ..Default::default()
     };
     crate::engine::layout::layout_chrome_slots(&combined, width_pt, height_pt, &opts, fonts)

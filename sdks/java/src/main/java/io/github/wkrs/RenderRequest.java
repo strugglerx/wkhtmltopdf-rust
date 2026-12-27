@@ -1,5 +1,10 @@
 package io.github.wkrs;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -8,6 +13,11 @@ import java.util.Objects;
 public final class RenderRequest {
 
     private final String html;
+    private final String url;
+    private final Map<String, String> headers;
+    private final List<String> cookies;
+    private final Integer httpTimeout;
+    private final Boolean insecure;
     private final String coverHtml;
     private final String backCoverHtml;
     private final Boolean toc;
@@ -61,6 +71,15 @@ public final class RenderRequest {
 
     private RenderRequest(Builder b) {
         this.html = b.html;
+        this.url = b.url;
+        this.headers = b.headers.isEmpty()
+                ? Collections.emptyMap()
+                : Collections.unmodifiableMap(new LinkedHashMap<>(b.headers));
+        this.cookies = b.cookies.isEmpty()
+                ? Collections.emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(b.cookies));
+        this.httpTimeout = b.httpTimeout;
+        this.insecure = b.insecure;
         this.coverHtml = b.coverHtml;
         this.backCoverHtml = b.backCoverHtml;
         this.toc = b.toc;
@@ -114,7 +133,15 @@ public final class RenderRequest {
     }
 
     public static Builder builder(String html) {
-        return new Builder(html);
+        return new Builder().html(html);
+    }
+
+    public static Builder builderForUrl(String url) {
+        return new Builder().url(url);
+    }
+
+    public static Builder builder() {
+        return new Builder();
     }
 
     /**
@@ -123,6 +150,11 @@ public final class RenderRequest {
     public String toJson() {
         return new JsonWriter()
                 .field("html", html)
+                .field("url", url)
+                .field("headers", headers)
+                .field("cookies", cookies)
+                .field("http_timeout", httpTimeout)
+                .field("insecure", insecure)
                 .field("cover_html", coverHtml)
                 .field("back_cover_html", backCoverHtml)
                 .field("toc", toc)
@@ -177,6 +209,11 @@ public final class RenderRequest {
     }
 
     public String getHtml() { return html; }
+    public String getUrl() { return url; }
+    public Map<String, String> getHeaders() { return headers; }
+    public List<String> getCookies() { return cookies; }
+    public Integer getHttpTimeout() { return httpTimeout; }
+    public Boolean getInsecure() { return insecure; }
     public String getCoverHtml() { return coverHtml; }
     public String getBackCoverHtml() { return backCoverHtml; }
     public Boolean getToc() { return toc; }
@@ -229,7 +266,12 @@ public final class RenderRequest {
     public Float getMarginLeft() { return marginLeft; }
 
     public static final class Builder {
-        private final String html;
+        private String html;
+        private String url;
+        private final Map<String, String> headers = new LinkedHashMap<>();
+        private final List<String> cookies = new ArrayList<>();
+        private Integer httpTimeout;
+        private Boolean insecure;
         private String coverHtml;
         private String backCoverHtml;
         private Boolean toc;
@@ -281,11 +323,65 @@ public final class RenderRequest {
         private Float marginBottom;
         private Float marginLeft;
 
-        private Builder(String html) {
+        private Builder() {
+        }
+
+        public Builder html(String html) {
             if (html == null || html.isBlank()) {
                 throw new IllegalArgumentException("html must not be null or blank");
             }
             this.html = html;
+            return this;
+        }
+
+        public Builder url(String url) {
+            if (url == null || url.isBlank()) {
+                throw new IllegalArgumentException("url must not be null or blank");
+            }
+            this.url = url;
+            return this;
+        }
+
+        public Builder header(String name, String value) {
+            if (name == null || name.isBlank()) {
+                throw new IllegalArgumentException("header name must not be null or blank");
+            }
+            this.headers.put(name, Objects.requireNonNull(value, "header value must not be null"));
+            return this;
+        }
+
+        public Builder headers(Map<String, String> headers) {
+            if (headers != null) {
+                headers.forEach(this::header);
+            }
+            return this;
+        }
+
+        public Builder cookie(String cookie) {
+            if (cookie != null && !cookie.isBlank()) {
+                this.cookies.add(cookie);
+            }
+            return this;
+        }
+
+        public Builder cookies(List<String> cookies) {
+            if (cookies != null) {
+                cookies.forEach(this::cookie);
+            }
+            return this;
+        }
+
+        public Builder httpTimeout(int seconds) {
+            if (seconds <= 0) {
+                throw new IllegalArgumentException("httpTimeout must be positive, got: " + seconds);
+            }
+            this.httpTimeout = seconds;
+            return this;
+        }
+
+        public Builder insecure(boolean insecure) {
+            this.insecure = insecure;
+            return this;
         }
 
         public Builder coverHtml(String coverHtml) {
@@ -564,6 +660,9 @@ public final class RenderRequest {
         }
 
         public RenderRequest build() {
+            if ((html == null || html.isBlank()) && (url == null || url.isBlank())) {
+                throw new IllegalArgumentException("Either html or url must be provided");
+            }
             return new RenderRequest(this);
         }
 

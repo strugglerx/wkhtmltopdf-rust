@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -51,12 +52,14 @@ public final class WkrsCliClient implements WkrsClient {
         Objects.requireNonNull(request, "request must not be null");
         Path workDir = createTempDir();
         try {
-            Path inputFile = writeUtf8(workDir.resolve("input.html"), request.getHtml());
+            String inputArg = (request.getUrl() != null && !request.getUrl().isBlank())
+                    ? request.getUrl().trim()
+                    : writeUtf8(workDir.resolve("input.html"), request.getHtml()).toString();
             Path outputFile = workDir.resolve("output.pdf");
 
             List<String> cmd = new ArrayList<>();
             cmd.add(binaryPath);
-            cmd.add(inputFile.toString());
+            cmd.add(inputArg);
             cmd.add(outputFile.toString());
 
             addOptionalFileArg(cmd, "--cover", workDir, "cover.html", request.getCoverHtml());
@@ -133,6 +136,14 @@ public final class WkrsCliClient implements WkrsClient {
             addOptionalArg(cmd, "--paging-seal-y", request.getPagingSealY());
             addOptionalArg(cmd, "--paging-seal-opacity", request.getPagingSealOpacity());
 
+            addHttpArgs(
+                    cmd,
+                    request.getHeaders(),
+                    request.getCookies(),
+                    request.getHttpTimeout(),
+                    request.getInsecure()
+            );
+
             addPageArgs(
                     cmd,
                     request.getPageSize(),
@@ -163,13 +174,15 @@ public final class WkrsCliClient implements WkrsClient {
         ImageFormat format = request.getFormat() != null ? request.getFormat() : ImageFormat.PNG;
         Path workDir = createTempDir();
         try {
-            Path inputFile = writeUtf8(workDir.resolve("input.html"), request.getHtml());
+            String inputArg = (request.getUrl() != null && !request.getUrl().isBlank())
+                    ? request.getUrl().trim()
+                    : writeUtf8(workDir.resolve("input.html"), request.getHtml()).toString();
             Path outputFile = workDir.resolve("output" + format.extension());
             Path fallbackPage1 = workDir.resolve("output-1" + format.extension());
 
             List<String> cmd = new ArrayList<>();
             cmd.add(binaryPath);
-            cmd.add(inputFile.toString());
+            cmd.add(inputArg);
             cmd.add(outputFile.toString());
 
             cmd.add("--format");
@@ -180,6 +193,14 @@ public final class WkrsCliClient implements WkrsClient {
                 cmd.add("--long-image");
             }
             addOptionalArg(cmd, "--page", request.getPage());
+
+            addHttpArgs(
+                    cmd,
+                    request.getHeaders(),
+                    request.getCookies(),
+                    request.getHttpTimeout(),
+                    request.getInsecure()
+            );
 
             addPageArgs(
                     cmd,
@@ -218,6 +239,35 @@ public final class WkrsCliClient implements WkrsClient {
 
     public String getBinaryPath() {
         return binaryPath;
+    }
+
+    private static void addHttpArgs(
+            List<String> cmd,
+            Map<String, String> headers,
+            List<String> cookies,
+            Integer httpTimeout,
+            Boolean insecure
+    ) {
+        if (headers != null) {
+            headers.forEach((k, v) -> {
+                if (k != null && !k.isBlank() && v != null) {
+                    cmd.add("--custom-header");
+                    cmd.add(k + ": " + v);
+                }
+            });
+        }
+        if (cookies != null) {
+            for (String cookie : cookies) {
+                if (cookie != null && !cookie.isBlank()) {
+                    cmd.add("--cookie");
+                    cmd.add(cookie);
+                }
+            }
+        }
+        addOptionalArg(cmd, "--http-timeout", httpTimeout);
+        if (Boolean.TRUE.equals(insecure)) {
+            cmd.add("--insecure");
+        }
     }
 
     private void addPageArgs(

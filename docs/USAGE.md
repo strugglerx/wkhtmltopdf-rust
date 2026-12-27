@@ -62,7 +62,7 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `<INPUT>` | — | Input body HTML file path (required unless `--serve` is set) |
+| `<INPUT>` | — | Input body HTML file path or `http(s)://` URL (required unless `--serve` is set) |
 | `<OUTPUT>` | — | Output PDF file path (required unless `--serve` is set; parent directories are created automatically) |
 
 ### Document Assembly (Covers & TOC)
@@ -145,6 +145,15 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--margin-bottom <MM>` | `15.0` | Bottom page margin in millimeters |
 | `--margin-left <MM>` | `15.0` | Left page margin in millimeters |
 | `--font-dir <DIR>` | — | Additional directory scanned recursively for `.ttf`, `.otf`, `.ttc`, `.otc` fonts (prioritized over system fonts) |
+
+### HTTP/HTTPS URL Input & Remote Assets
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `-H, --custom-header <KEY:VALUE>` | — | Custom HTTP request header (repeatable; alias `--header`), sent **only** to same-origin URLs |
+| `--cookie <COOKIE>` | — | Custom HTTP `Cookie` entry (repeatable, e.g. `sid=abc`), sent **only** to same-origin URLs |
+| `--http-timeout <SECS>` | `15` | Timeout in seconds for outbound HTTP/HTTPS fetches |
+| `--insecure` | `false` | Allow self-signed or invalid TLS certificates for internal/intranet HTTPS URLs |
 
 ### HTTP Service
 
@@ -424,6 +433,25 @@ wkrs \
 wkrs --page-width 100 --page-height 150 --margin-top 3 --margin-right 3 --margin-bottom 3 --margin-left 3 label.html label.pdf
 ```
 
+### Direct HTTP/HTTPS URL Input & Same-Origin Auth Isolation
+
+`INPUT` as well as `--cover`, `--back-cover`, `--header-html`, `--footer-html`, `--toc-css`, `--toc-html`, `--toc-header-html`, `--toc-footer-html`, `--stamp`, and `--paging-seal` accept `http://` or `https://` URLs directly (powered by pure-Rust `reqwest` + `rustls-tls`, keeping `wkrs-core` network-free):
+
+```bash
+# Render an authenticated internal report URL with custom headers, cookies & self-signed TLS
+wkrs \
+  https://intranet.corp.local/reports/q4 \
+  q4.pdf \
+  -H "Authorization: Bearer $TOKEN" \
+  --cookie "session_id=abc123" \
+  --http-timeout 20 \
+  --insecure \
+  --toc
+```
+
+- **Automatic remote asset hydration**: External `<link rel="stylesheet">` tags are fetched and inlined as `<style>`, and remote `<img src="...">` images (across body, covers, headers, and footers) are pre-fetched with per-URL deduplication.
+- **Same-origin credential isolation**: Redirects are followed hop-by-hop (up to 10 hops) and `headers`/`cookies` are attached **only** when the request URL matches the page origin (`scheme + host + port`). Credentials are **never** sent to third-party CDNs or across cross-origin redirects.
+
 ### Browser / WebAssembly (`crates/wkrs-wasm`)
 
 `wkrs-core` compiles cleanly to WebAssembly (WASM) without system fonts. See [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md) for the standalone zero-CDN Web Worker demo:
@@ -487,11 +515,11 @@ curl http://127.0.0.1:8080/health
 
 ### `POST /render`
 
-`POST /render` returns raw PDF bytes (`200 OK`, `Content-Type: application/pdf`). Errors return `400 Bad Request` (invalid JSON, non-UTF-8 body, empty `html`) or `500 Internal Server Error` (render failure).
+`POST /render` returns raw PDF bytes (`200 OK`, `Content-Type: application/pdf`). Errors return `400 Bad Request` (invalid JSON, non-UTF-8 body, missing `html`/`url`, invalid URL), `502 Bad Gateway` (upstream URL fetch failure), or `500 Internal Server Error` (render failure).
 
 ### `POST /render-image`
 
-Exports HTML/CSS directly to PNG or JPEG (`200 OK`, `Content-Type: image/png` or `image/jpeg`). Accepts raw `text/html` (returns PNG at 144 DPI) or `application/json` with `html`, `format` (`"png"|"jpeg"`), `dpi`, `quality` (`1..=100`), `long_image`, `page`, `page_size` (including `"58mm"`, `"80mm"`, `"100x180"`), `page_width_mm`, `page_height_mm`, `orientation`, and `margin_{top,right,bottom,left}`.
+Exports HTML/CSS directly to PNG or JPEG (`200 OK`, `Content-Type: image/png` or `image/jpeg`). Accepts raw `text/html` (returns PNG at 144 DPI) or `application/json` with `html` or `url`, `headers`, `cookies`, `http_timeout`, `insecure`, `format` (`"png"|"jpeg"`), `dpi`, `quality` (`1..=100`), `long_image`, `page`, `page_size` (including `"58mm"`, `"80mm"`, `"100x180"`), `page_width_mm`, `page_height_mm`, `orientation`, and `margin_{top,right,bottom,left}`.
 
 ```bash
 curl -X POST http://127.0.0.1:8080/render-image \
@@ -503,7 +531,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### Official SDKs
 
 - **Go SDK**: [`sdks/go/`](../sdks/go/README.md) (`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, pure stdlib)
-- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.3.0`, zero runtime deps)
+- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.4.0`, zero runtime deps)
 
 #### Mode 1: Raw HTML (`Content-Type: text/html`, default)
 
@@ -516,11 +544,16 @@ curl -X POST http://127.0.0.1:8080/render \
 
 #### Mode 2: Full JSON Payload (`Content-Type: application/json`)
 
-All fields except `html` are optional:
+Provide at least one of `html` or `url`; all other fields are optional:
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `html` | `string` | *(required)* | Body HTML string |
+| `html` | `string` | `null` | Body HTML string (required if `url` is omitted) |
+| `url` | `string` | `null` | Remote `http(s)://` URL to fetch and hydrate (alternative to `html`) |
+| `headers` | `object` (`map<string,string>`) | `null` | Custom HTTP request headers sent only to same-origin URLs |
+| `cookies` | `string[]` | `null` | Custom HTTP cookie entries sent only to same-origin URLs |
+| `http_timeout` | `u64` (secs) | `15` | Outbound HTTP/HTTPS fetch timeout in seconds |
+| `insecure` | `bool` | `false` | Allow self-signed TLS certificates for internal HTTPS URLs |
 | `cover_html` | `string` | `null` | Full-bleed front cover HTML |
 | `back_cover_html` | `string` | `null` | Full-bleed back cover HTML |
 | `toc` | `bool` | `false` | Enable automatic Table of Contents |

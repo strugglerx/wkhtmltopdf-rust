@@ -78,6 +78,7 @@ pub fn render_pdf(
         font_dir: None,
         base_dir: None,
         custom_fonts: font_blobs,
+        preloaded_images: Default::default(),
         custom_page_height_pt: None,
     };
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -223,13 +224,16 @@ func (c *CLIClient) RenderPDF(ctx context.Context, opts RenderOptions) ([]byte, 
 	}
 	defer os.RemoveAll(tmpDir)
 
-	inputPath := filepath.Join(tmpDir, "input.html")
 	outputPath := filepath.Join(tmpDir, "output.pdf")
-	if err := os.WriteFile(inputPath, []byte(opts.HTML), 0o600); err != nil {
-		return nil, fmt.Errorf("wkrs: write input HTML: %w", err)
+	inputSource := strings.TrimSpace(opts.URL)
+	if inputSource == "" {
+		inputSource = filepath.Join(tmpDir, "input.html")
+		if err := os.WriteFile(inputSource, []byte(opts.HTML), 0o600); err != nil {
+			return nil, fmt.Errorf("wkrs: write input HTML: %w", err)
+		}
 	}
 
-	args, err := c.buildRenderPDFArgs(opts, tmpDir, inputPath, outputPath)
+	args, err := c.buildRenderPDFArgs(opts, tmpDir, inputSource, outputPath)
 	if err != nil {
 		return nil, err
 	}
@@ -262,13 +266,16 @@ func (c *CLIClient) RenderImage(ctx context.Context, opts ImageOptions) ([]byte,
 	}
 	defer os.RemoveAll(tmpDir)
 
-	inputPath := filepath.Join(tmpDir, "input.html")
 	outputPath := filepath.Join(tmpDir, "output."+string(format))
-	if err := os.WriteFile(inputPath, []byte(opts.HTML), 0o600); err != nil {
-		return nil, fmt.Errorf("wkrs: write input HTML: %w", err)
+	inputSource := strings.TrimSpace(opts.URL)
+	if inputSource == "" {
+		inputSource = filepath.Join(tmpDir, "input.html")
+		if err := os.WriteFile(inputSource, []byte(opts.HTML), 0o600); err != nil {
+			return nil, fmt.Errorf("wkrs: write input HTML: %w", err)
+		}
 	}
 
-	args := c.buildRenderImageArgs(opts, inputPath, outputPath)
+	args := c.buildRenderImageArgs(opts, inputSource, outputPath)
 	if err := c.run(ctx, args); err != nil {
 		return nil, err
 	}
@@ -495,6 +502,7 @@ func (c *CLIClient) buildRenderPDFArgs(opts RenderOptions, tmpDir, inputPath, ou
 		args = append(args, "--paging-seal-opacity", formatFloat(*opts.PagingSealOpacity))
 	}
 
+	args = appendHTTPArgs(args, opts.Headers, opts.Cookies, opts.HTTPTimeout, opts.Insecure)
 	args = c.appendPageArgs(args, opts.PageSize, opts.PageWidthMM, opts.PageHeightMM, opts.Orientation, opts.MarginTop, opts.MarginRight, opts.MarginBottom, opts.MarginLeft)
 	args = append(args, inputPath, outputPath)
 	return args, nil
@@ -519,8 +527,34 @@ func (c *CLIClient) buildRenderImageArgs(opts ImageOptions, inputPath, outputPat
 	if opts.Page != nil {
 		args = append(args, "--page", strconv.Itoa(*opts.Page))
 	}
+	args = appendHTTPArgs(args, opts.Headers, opts.Cookies, opts.HTTPTimeout, opts.Insecure)
 	args = c.appendPageArgs(args, opts.PageSize, opts.PageWidthMM, opts.PageHeightMM, opts.Orientation, opts.MarginTop, opts.MarginRight, opts.MarginBottom, opts.MarginLeft)
 	args = append(args, inputPath, outputPath)
+	return args
+}
+
+func appendHTTPArgs(args []string, headers map[string]string, cookies []string, httpTimeout *int, insecure *bool) []string {
+	if len(headers) > 0 {
+		keys := make([]string, 0, len(headers))
+		for k := range headers {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			args = append(args, "--custom-header", k+": "+headers[k])
+		}
+	}
+	for _, cookie := range cookies {
+		if strings.TrimSpace(cookie) != "" {
+			args = append(args, "--cookie", cookie)
+		}
+	}
+	if httpTimeout != nil {
+		args = append(args, "--http-timeout", strconv.Itoa(*httpTimeout))
+	}
+	if insecure != nil && *insecure {
+		args = append(args, "--insecure")
+	}
 	return args
 }
 
