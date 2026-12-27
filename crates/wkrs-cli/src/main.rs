@@ -173,6 +173,7 @@ async fn render_once(
         cookies: cli.cookies.clone(),
         timeout_secs: cli.http_timeout,
         insecure: cli.insecure,
+        user_agent: cli.user_agent.clone(),
     };
     let fetcher = HttpFetcher::new(&http_opts)?;
 

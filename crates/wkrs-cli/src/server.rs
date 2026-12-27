@@ -42,6 +42,7 @@ struct RenderJsonRequest {
     cookies: Option<Vec<String>>,
     http_timeout: Option<u64>,
     insecure: Option<bool>,
+    user_agent: Option<String>,
     pdf_title: Option<String>,
     pdf_author: Option<String>,
     pdf_subject: Option<String>,
@@ -116,6 +117,7 @@ struct RenderImageJsonRequest {
     cookies: Option<Vec<String>>,
     http_timeout: Option<u64>,
     insecure: Option<bool>,
+    user_agent: Option<String>,
     engine: Option<String>,
     cdp_url: Option<String>,
     wait_for_selector: Option<String>,
@@ -223,6 +225,7 @@ async fn render_handler(
             req.cookies.as_deref(),
             req.http_timeout,
             req.insecure,
+            req.user_agent.as_deref(),
         );
         let engine_opts = EngineRequestOpts {
             engine: req.engine.as_deref(),
@@ -527,6 +530,7 @@ async fn render_image_handler(
             req.cookies.as_deref(),
             req.http_timeout,
             req.insecure,
+            req.user_agent.as_deref(),
         );
         let engine_opts = EngineRequestOpts {
             engine: req.engine.as_deref(),
@@ -686,6 +690,7 @@ fn build_http_options(
     cookies: Option<&[String]>,
     http_timeout: Option<u64>,
     insecure: Option<bool>,
+    user_agent: Option<&str>,
 ) -> HttpClientOptions {
     HttpClientOptions {
         headers: headers
@@ -694,6 +699,7 @@ fn build_http_options(
         cookies: cookies.map(|s| s.to_vec()).unwrap_or_default(),
         timeout_secs: http_timeout.unwrap_or(15),
         insecure: insecure.unwrap_or(false),
+        user_agent: user_agent.map(str::to_string),
     }
 }
 

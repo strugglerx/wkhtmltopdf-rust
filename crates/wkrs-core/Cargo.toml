@@ -24,6 +24,8 @@ usvg = "0.47.0"
 hayro = { version = "0.10.0", default-features = false, optional = true }
 jpeg-encoder = { version = "0.7.1", optional = true }
 png = "0.18"
+image-webp = "0.2.5"
+gif = "0.14.2"
 serde = { version = "1.0.230", features = ["derive"] }
 anyhow = "1.0.105"
 thiserror = "2.0.24"

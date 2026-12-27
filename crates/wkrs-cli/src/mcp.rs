@@ -193,6 +193,7 @@ fn render_pdf_tool_def() -> Value {
                 "cookies": { "type": "array", "items": { "type": "string" }, "description": "Custom HTTP Cookie entries (same-origin scoped)." },
                 "http_timeout": { "type": "integer", "description": "Outbound HTTP timeout in seconds (default 15)." },
                 "insecure": { "type": "boolean", "description": "Allow self-signed TLS certs for internal HTTPS URLs." },
+                "user_agent": { "type": "string", "description": "Custom HTTP User-Agent header (defaults to desktop Chrome UA)." },
                 "engine": { "type": "string", "enum": ["native", "cdp"], "default": "native" },
                 "cdp_url": { "type": "string", "description": "Optional CDP WebSocket/HTTP endpoint for --engine cdp." },
                 "wait_for_selector": { "type": "string", "description": "CSS selector to await in CDP mode." },
@@ -231,6 +232,7 @@ fn render_image_tool_def() -> Value {
                 "cookies": { "type": "array", "items": { "type": "string" } },
                 "http_timeout": { "type": "integer" },
                 "insecure": { "type": "boolean" },
+                "user_agent": { "type": "string" },
                 "engine": { "type": "string", "enum": ["native", "cdp"], "default": "native" },
                 "cdp_url": { "type": "string" },
                 "wait_for_selector": { "type": "string" },
@@ -559,6 +561,7 @@ async fn fetch_and_hydrate(args: &Value) -> Result<(String, HashMap<String, Arc<
         cookies,
         timeout_secs,
         insecure,
+        user_agent: opt_string(args, "user_agent").map(str::to_string),
     };
     let fetcher = HttpFetcher::new(&http_opts)?;
 

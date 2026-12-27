@@ -17,11 +17,12 @@ pub fn paginate_display_list(
     display_list: DisplayList,
     content_height_pt: f32,
 ) -> PaginatedDocument {
-    let pages = compute_page_slices(
+    let pages = compute_page_slices_with_headings(
         &display_list.items,
         &display_list.keep_together,
         &display_list.page_breaks,
         &display_list.repeating_headers,
+        &display_list.headings,
         display_list.total_height_pt,
         content_height_pt,
     );
@@ -48,6 +49,28 @@ pub fn compute_page_slices(
     keep_together: &[(f32, f32)],
     page_breaks: &[f32],
     repeating_headers: &[RepeatingHeader],
+    total_height_pt: f32,
+    content_height_pt: f32,
+) -> Vec<PageSlice> {
+    compute_page_slices_with_headings(
+        items,
+        keep_together,
+        page_breaks,
+        repeating_headers,
+        &[],
+        total_height_pt,
+        content_height_pt,
+    )
+}
+
+/// Same as [`compute_page_slices`], plus orphan-heading avoidance so `h1`..=`h3` headings
+/// do not sit alone at the very bottom of a page when the following content spills over.
+pub fn compute_page_slices_with_headings(
+    items: &[DisplayItem],
+    keep_together: &[(f32, f32)],
+    page_breaks: &[f32],
+    repeating_headers: &[RepeatingHeader],
+    headings: &[HeadingAnchor],
     total_height_pt: f32,
     content_height_pt: f32,
 ) -> Vec<PageSlice> {
@@ -136,6 +159,19 @@ pub fn compute_page_slices(
                     adjusted_end = adjusted_end.min(*y);
                 }
                 _ => {}
+            }
+        }
+
+        // Heading orphan protection: if an h1~h3 lands near the bottom of the page with
+        // less than ~48pt remaining below its anchor (not enough room for a lead-in line/paragraph),
+        // pull the break up so the heading starts cleanly at the top of the next page.
+        const MIN_CONTENT_AFTER_HEADING: f32 = 48.0;
+        for h in headings {
+            if h.y_pt > current_y + min_advance
+                && h.y_pt < adjusted_end
+                && (adjusted_end - h.y_pt) < MIN_CONTENT_AFTER_HEADING
+            {
+                adjusted_end = adjusted_end.min(h.y_pt);
             }
         }
 
@@ -291,5 +327,41 @@ mod tests {
         let paginated = paginate_display_list(dl, 100.0);
         assert_eq!(paginated.headings[0].page, 1);
         assert_eq!(paginated.headings[1].page, 2);
+    }
+
+    #[test]
+    fn moves_orphaned_heading_to_next_page() {
+        use crate::engine::Rgba;
+        let headings = vec![HeadingAnchor {
+            level: 2,
+            title: "Orphaned Heading".into(),
+            y_pt: 270.0,
+        }];
+        let items = vec![
+            DisplayItem::FillRect {
+                x: 0.0,
+                y: 0.0,
+                w: 100.0,
+                h: 260.0,
+                radii: [0.0; 4],
+                color: Rgba::BLACK,
+            },
+            DisplayItem::FillRect {
+                x: 0.0,
+                y: 295.0,
+                w: 100.0,
+                h: 80.0,
+                radii: [0.0; 4],
+                color: Rgba::BLACK,
+            },
+        ];
+        let pages =
+            compute_page_slices_with_headings(&items, &[], &[], &[], &headings, 420.0, 300.0);
+        assert_eq!(pages.len(), 2);
+        assert!(
+            pages[0].end_y <= 270.5,
+            "expected orphaned heading moved to page 2, got end_y={}",
+            pages[0].end_y
+        );
     }
 }

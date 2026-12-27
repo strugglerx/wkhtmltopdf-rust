@@ -268,6 +268,10 @@ pub struct Cli {
     #[arg(long = "insecure")]
     pub insecure: bool,
 
+    /// Custom HTTP User-Agent header for outbound URL/asset fetches (defaults to desktop Chrome UA)
+    #[arg(long = "user-agent", value_name = "UA")]
+    pub user_agent: Option<String>,
+
     /// PDF metadata /Title (falls back to HTML <title> when omitted)
     #[arg(long = "pdf-title", value_name = "TEXT")]
     pub pdf_title: Option<String>,

@@ -208,6 +208,29 @@ fn init_system_font_context() -> FontContext {
                 }
             }
         }
+
+        // Ensure `monospace` (`<pre>`/`<code>`) falls back to a CJK font so Chinese
+        // comments and JSON strings never render as tofu (`□□□`).
+        let cjk_candidates = [
+            "PingFang SC",
+            "Hiragino Sans GB",
+            "STHeiti",
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "Microsoft YaHei",
+            "WenQuanYi Zen Hei",
+        ];
+        let mut mono_cjk_ids = Vec::new();
+        for name in cjk_candidates {
+            if let Some(id) = font_ctx.collection.family_id(name) {
+                mono_cjk_ids.push(id);
+            }
+        }
+        if !mono_cjk_ids.is_empty() {
+            font_ctx
+                .collection
+                .append_generic_families(GenericFamily::Monospace, mono_cjk_ids.into_iter());
+        }
     }
 
     font_ctx

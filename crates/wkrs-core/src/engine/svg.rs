@@ -248,19 +248,28 @@ fn ensure_svg_xmlns(svg: &str) -> String {
     let Some(gt) = svg.find('>') else {
         return svg.to_string();
     };
-    let open = &svg[..gt];
-    if open.to_ascii_lowercase().contains("xmlns=") {
-        return svg.to_string();
-    }
-    let insert_at = if open.trim_end().ends_with('/') {
-        svg[..gt].rfind('/').unwrap_or(gt)
+    // Fix HTML5-lowercased `viewbox=` back to XML case-sensitive `viewBox=` for `usvg`.
+    let open_fixed = if svg[..gt].contains("viewbox=") {
+        svg[..gt].replace("viewbox=", "viewBox=")
     } else {
-        gt
+        svg[..gt].to_string()
+    };
+    if open_fixed.to_ascii_lowercase().contains("xmlns=") {
+        let mut out = String::with_capacity(svg.len());
+        out.push_str(&open_fixed);
+        out.push_str(&svg[gt..]);
+        return out;
+    }
+    let insert_at = if open_fixed.trim_end().ends_with('/') {
+        open_fixed.rfind('/').unwrap_or(open_fixed.len())
+    } else {
+        open_fixed.len()
     };
     let mut out = String::with_capacity(svg.len() + 40);
-    out.push_str(&svg[..insert_at]);
+    out.push_str(&open_fixed[..insert_at]);
     out.push_str(r#" xmlns="http://www.w3.org/2000/svg""#);
-    out.push_str(&svg[insert_at..]);
+    out.push_str(&open_fixed[insert_at..]);
+    out.push_str(&svg[gt..]);
     out
 }
 

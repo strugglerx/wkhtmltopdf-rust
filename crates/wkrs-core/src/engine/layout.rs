@@ -13,6 +13,7 @@ use parley::layout::PositionedLayoutItem;
 use tracing::debug;
 
 use crate::engine::fonts::SharedFontState;
+use crate::engine::gradient::{ParsedLinearGradient, parse_linear_gradient_from_style};
 use crate::engine::images::{ImageFit, LoadedImage, LoadedImageData, load_image_src_with_cache};
 use crate::engine::svg::{parse_svg_str, rewrite_inline_svgs_as_img};
 use crate::engine::{
@@ -235,6 +236,7 @@ impl PageBreakRules {
 struct WalkContext<'a> {
     fonts: &'a mut SharedFontState,
     node_images: HashMap<usize, LoadedImage>,
+    content_height_pt: f32,
     items: Vec<DisplayItem>,
     title: Option<String>,
     headings: Vec<HeadingAnchor>,
@@ -252,10 +254,12 @@ impl<'a> WalkContext<'a> {
         fonts: &'a mut SharedFontState,
         break_rules: PageBreakRules,
         node_images: HashMap<usize, LoadedImage>,
+        content_height_pt: f32,
     ) -> Self {
         Self {
             fonts,
             node_images,
+            content_height_pt,
             items: Vec::new(),
             title: None,
             headings: Vec::new(),
@@ -339,6 +343,7 @@ pub fn layout_html_with_size_and_fonts(
         fonts,
         PageBreakRules::from_html(&normalized_html),
         node_images,
+        height_pt,
     );
     let root_id = doc.root_element().id;
     ctx.title = extract_document_title(&doc, root_id);
@@ -414,7 +419,12 @@ pub fn layout_chrome_slots(
         let slot_layout = node.final_layout;
         let slot_h_pt = (slot_layout.size.height * PT_PER_PX).max(1.0);
         // Offset parent coordinates by `-slot_layout.location` so the slot renders at (0, 0).
-        let mut ctx = WalkContext::new(fonts, PageBreakRules::from_html(""), node_images.clone());
+        let mut ctx = WalkContext::new(
+            fonts,
+            PageBreakRules::from_html(""),
+            node_images.clone(),
+            slot_height_pt,
+        );
         collect_node(
             &doc,
             node_id,
@@ -473,6 +483,7 @@ fn collect_node(
 
     let mut opacity = inherited_opacity;
     let mut bg_color: Option<Rgba> = None;
+    let mut bg_gradient: Option<ParsedLinearGradient> = None;
     let mut border_colors = [Rgba::BLACK; 4];
     let mut border_styles = [BorderStyle::Solid; 4];
     let mut radii = [0.0_f32; 4];
@@ -578,6 +589,11 @@ fn collect_node(
         {
             avoid_break_inside = true;
         }
+        if let Some(style) = style_attr
+            && let Some(grad) = parse_linear_gradient_from_style(style, opacity)
+        {
+            bg_gradient = Some(grad);
+        }
     }
 
     if force_break_before && y_pt > 1.0 {
@@ -629,6 +645,18 @@ fn collect_node(
                 h: h_pt,
                 radii,
                 color,
+            });
+        }
+
+        if let Some(grad) = bg_gradient {
+            ctx.push_item(DisplayItem::LinearGradientRect {
+                x: x_pt,
+                y: y_pt,
+                w: w_pt,
+                h: h_pt,
+                radii,
+                angle_deg: grad.angle_deg,
+                stops: grad.stops,
             });
         }
 
@@ -739,6 +767,18 @@ fn collect_node(
                 radii,
                 colors: border_colors,
             });
+        }
+
+        // Protect compact bordered or backgrounded card containers (e.g. QR callout cards)
+        // from being sliced across page breaks.
+        if matches!(
+            tag_name,
+            Some("div" | "section" | "article" | "aside" | "figure" | "blockquote")
+        ) && (bg_color.is_some() || widths.iter().any(|&bw| bw > 0.01))
+            && h_pt >= 24.0
+            && h_pt <= ctx.content_height_pt * 0.45
+        {
+            ctx.keep_together.push((y_pt, y_pt + h_pt));
         }
     }
 

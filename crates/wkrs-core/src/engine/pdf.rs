@@ -9,7 +9,9 @@ use krilla::metadata::Metadata;
 use krilla::num::NormalizedF32;
 use krilla::outline::Outline;
 use krilla::page::PageSettings;
-use krilla::paint::{Fill, FillRule, LineCap, Stroke, StrokeDash};
+use krilla::paint::{
+    Fill, FillRule, LineCap, LinearGradient, SpreadMethod, Stop, Stroke, StrokeDash,
+};
 use krilla::surface::Surface;
 use krilla::text::{GlyphId, KrillaGlyph};
 use krilla::{Data, Document};
@@ -17,11 +19,12 @@ use krilla_svg::{SurfaceExt, SvgSettings};
 use tracing::warn;
 
 use crate::engine::fonts::KrillaFontCache;
+use crate::engine::gradient::css_gradient_endpoints;
 use crate::engine::images::compute_image_draw_rect;
 use crate::engine::overlay::{paint_paging_seal, paint_stamp, paint_watermark};
 use crate::engine::{
-    BorderStyle, ChromeBand, ComposedPage, DisplayItem, DocumentOverlays, ImageFormat,
-    PaginatedDocument, PdfMetadata, RenderOptions, Rgba, ShapedGlyph,
+    BorderStyle, ChromeBand, ComposedPage, DisplayItem, DocumentOverlays, GradientStop,
+    ImageFormat, PaginatedDocument, PdfMetadata, RenderOptions, Rgba, ShapedGlyph,
 };
 
 /// Cubic Bezier control point constant for quarter-circle rounded rectangle arcs.
@@ -279,6 +282,20 @@ fn paint_clipped_band(
                 }
                 draw_filled_rect(surface, *x, *y, *w, *h, *radii, *color);
             }
+            DisplayItem::LinearGradientRect {
+                x,
+                y,
+                w,
+                h,
+                radii,
+                angle_deg,
+                stops,
+            } => {
+                if *y + *h <= src_start_y || *y >= src_end_y {
+                    continue;
+                }
+                draw_linear_gradient_rect(surface, *x, *y, *w, *h, *radii, *angle_deg, stops);
+            }
             DisplayItem::Border {
                 x,
                 y,
@@ -471,6 +488,51 @@ fn draw_filled_rect(
     };
     surface.set_stroke(None);
     surface.set_fill(Some(rgba_to_fill(color)));
+    surface.draw_path(&path);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_linear_gradient_rect(
+    surface: &mut Surface,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radii: [f32; 4],
+    angle_deg: f32,
+    stops: &[GradientStop],
+) {
+    if w <= 0.0 || h <= 0.0 || stops.len() < 2 {
+        return;
+    }
+    let Some(path) = build_rect_path(x, y, w, h, radii) else {
+        return;
+    };
+    let (x1, y1, x2, y2) = css_gradient_endpoints(x, y, w, h, angle_deg);
+    let krilla_stops: Vec<Stop> = stops
+        .iter()
+        .map(|s| Stop {
+            offset: NormalizedF32::new(s.offset.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ZERO),
+            color: rgb::Color::new(s.color.r, s.color.g, s.color.b).into(),
+            opacity: NormalizedF32::new(s.color.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE),
+        })
+        .collect();
+    let grad = LinearGradient {
+        x1,
+        y1,
+        x2,
+        y2,
+        transform: Transform::identity(),
+        spread_method: SpreadMethod::Pad,
+        stops: krilla_stops,
+        anti_alias: true,
+    };
+    surface.set_stroke(None);
+    surface.set_fill(Some(Fill {
+        paint: grad.into(),
+        opacity: NormalizedF32::ONE,
+        rule: FillRule::NonZero,
+    }));
     surface.draw_path(&path);
 }
 

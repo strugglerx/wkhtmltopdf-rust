@@ -1,6 +1,7 @@
 pub mod chrome;
 pub mod css_page;
 pub mod fonts;
+pub mod gradient;
 pub mod images;
 pub mod layout;
 pub mod overlay;
@@ -167,6 +168,14 @@ pub enum BorderStyle {
     Dashed,
 }
 
+/// A color stop in a CSS `linear-gradient(...)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GradientStop {
+    /// Normalized position in `[0.0, 1.0]`.
+    pub offset: f32,
+    pub color: Rgba,
+}
+
 /// Vector paint primitive in the engine's intermediate representation (IR),
 /// decoupling HTML/CSS layout (`layout.rs`) from PDF serialization (`pdf.rs`).
 #[derive(Debug, Clone)]
@@ -179,6 +188,17 @@ pub enum DisplayItem {
         /// `[top_left, top_right, bottom_right, bottom_left]` corner radii in PDF points.
         radii: [f32; 4],
         color: Rgba,
+    },
+    LinearGradientRect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        /// `[top_left, top_right, bottom_right, bottom_left]` corner radii in PDF points.
+        radii: [f32; 4],
+        /// CSS angle in degrees (`0` = to top, `90` = to right, `180` = to bottom, `270` = to left).
+        angle_deg: f32,
+        stops: Vec<GradientStop>,
     },
     Border {
         x: f32,

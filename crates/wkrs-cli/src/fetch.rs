@@ -11,13 +11,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use reqwest::header::{COOKIE, HeaderMap, HeaderName, HeaderValue, LOCATION};
+use futures_util::stream::{self, StreamExt};
+use reqwest::header::{COOKIE, HeaderMap, HeaderName, HeaderValue, LOCATION, USER_AGENT};
 use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode};
 use tracing::warn;
 use url::Url;
 
 const MAX_REDIRECTS: usize = 10;
+const CONCURRENT_IMAGE_FETCHES: usize = 8;
+pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 /// Options controlling outbound HTTP/HTTPS requests when fetching URLs or remote assets.
 #[derive(Debug, Clone)]
@@ -26,6 +29,7 @@ pub struct HttpClientOptions {
     pub cookies: Vec<String>,
     pub timeout_secs: u64,
     pub insecure: bool,
+    pub user_agent: Option<String>,
 }
 
 impl Default for HttpClientOptions {
@@ -35,6 +39,7 @@ impl Default for HttpClientOptions {
             cookies: Vec::new(),
             timeout_secs: 15,
             insecure: false,
+            user_agent: None,
         }
     }
 }
@@ -99,10 +104,25 @@ pub struct HttpFetcher {
 impl HttpFetcher {
     pub fn new(opts: &HttpClientOptions) -> Result<Self> {
         let timeout = Duration::from_secs(opts.timeout_secs.max(1));
-        let client = Client::builder()
+        let has_custom_ua = opts
+            .headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("user-agent"));
+        let ua = opts
+            .user_agent
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(DEFAULT_USER_AGENT);
+
+        let mut builder = Client::builder()
             .redirect(Policy::none())
             .timeout(timeout)
-            .danger_accept_invalid_certs(opts.insecure)
+            .danger_accept_invalid_certs(opts.insecure);
+        if !has_custom_ua {
+            builder = builder.user_agent(ua);
+        }
+        let client = builder
             .build()
             .context("failed to initialize HTTP client")?;
 
@@ -163,18 +183,27 @@ impl HttpFetcher {
         Ok(bytes.to_vec())
     }
 
-    /// Hydrates `<link rel="stylesheet">` (inlining as `<style>...</style>`) and pre-fetches
-    /// remote/relative `<img src="...">` bytes into `HydratedHtml::images`.
+    /// Hydrates web articles cleanly:
+    /// 1. Extracts clean print-ready HTML for WeChat (`mp.weixin.qq.com`) `#js_content` pages.
+    /// 2. Inlines `<link rel="stylesheet">` as `<style>...</style>`.
+    /// 3. Promotes lazy-loaded `<img data-src="..." / data-original="...">` to `src="..."`.
+    /// 4. Concurrently pre-fetches remote/relative `<img src="...">` bytes (up to 8 in parallel).
     pub async fn hydrate_remote_assets(
         &self,
         html: &str,
         base_url: Option<&Url>,
         base_dir: Option<&Path>,
     ) -> HydratedHtml {
-        let inlined_html = self.inline_stylesheets(html, base_url, base_dir).await;
-        let images = self.prefetch_images(&inlined_html, base_url).await;
+        let cleaned = if base_url.is_some_and(is_wechat_article_url) {
+            extract_wechat_article(html).unwrap_or_else(|| html.to_string())
+        } else {
+            html.to_string()
+        };
+        let inlined_html = self.inline_stylesheets(&cleaned, base_url, base_dir).await;
+        let promoted_html = promote_lazy_images(&inlined_html);
+        let images = self.prefetch_images(&promoted_html, base_url).await;
         HydratedHtml {
-            html: inlined_html,
+            html: promoted_html,
             images,
         }
     }
@@ -197,7 +226,10 @@ impl HttpFetcher {
                 && same_origin(&current, origin)
                 && !self.auth_headers.is_empty()
             {
+                // Preserve any caller-specified User-Agent only on same-origin.
                 req = req.headers(self.auth_headers.clone());
+            } else if current.host_str().is_some_and(|h| h.ends_with(".qpic.cn")) {
+                req = req.header(USER_AGENT, DEFAULT_USER_AGENT);
             }
 
             let resp = req
@@ -325,9 +357,9 @@ impl HttpFetcher {
     ) -> HashMap<String, Arc<Vec<u8>>> {
         let lower = html.to_ascii_lowercase();
         let mut cursor = 0;
-        let mut images: HashMap<String, Arc<Vec<u8>>> = HashMap::new();
-        let mut url_cache: HashMap<String, Option<Arc<Vec<u8>>>> = HashMap::new();
         let mut seen_keys: HashSet<String> = HashSet::new();
+        let mut unique_urls: HashMap<String, Url> = HashMap::new();
+        let mut key_to_url: Vec<(String, String)> = Vec::new();
 
         while let Some(rel_start) = lower[cursor..].find("<img") {
             let tag_start = cursor + rel_start;
@@ -370,27 +402,370 @@ impl HttpFetcher {
                 continue;
             };
             let cache_key = target_url.to_string();
-            let fetched = if let Some(cached) = url_cache.get(&cache_key) {
-                cached.clone()
-            } else {
-                let res = match self.fetch_bytes(&target_url, base_url).await {
-                    Ok(bytes) => Some(Arc::new(bytes)),
-                    Err(err) => {
-                        warn!(url = %target_url, error = %err, "failed to fetch remote image");
-                        None
-                    }
-                };
-                url_cache.insert(cache_key, res.clone());
-                res
-            };
-
-            if let Some(bytes) = fetched {
-                images.insert(key, bytes);
-            }
+            unique_urls.entry(cache_key.clone()).or_insert(target_url);
+            key_to_url.push((key, cache_key));
         }
 
+        let origin = base_url.cloned();
+        let fetched_results: Vec<(String, Option<Arc<Vec<u8>>>)> =
+            stream::iter(unique_urls.into_iter().map(|(cache_key, target_url)| {
+                let fetcher = self.clone();
+                let origin_ref = origin.clone();
+                async move {
+                    let res = match fetcher.fetch_bytes(&target_url, origin_ref.as_ref()).await {
+                        Ok(bytes) => Some(Arc::new(bytes)),
+                        Err(err) => {
+                            warn!(url = %target_url, error = %err, "failed to fetch remote image");
+                            None
+                        }
+                    };
+                    (cache_key, res)
+                }
+            }))
+            .buffer_unordered(CONCURRENT_IMAGE_FETCHES)
+            .collect()
+            .await;
+
+        let url_cache: HashMap<String, Option<Arc<Vec<u8>>>> =
+            fetched_results.into_iter().collect();
+
+        let mut images: HashMap<String, Arc<Vec<u8>>> = HashMap::new();
+        for (key, cache_key) in key_to_url {
+            if let Some(Some(bytes)) = url_cache.get(&cache_key) {
+                images.insert(key, Arc::clone(bytes));
+            }
+        }
         images
     }
+}
+
+fn is_wechat_article_url(url: &Url) -> bool {
+    url.host_str()
+        .is_some_and(|h| h.eq_ignore_ascii_case("mp.weixin.qq.com"))
+}
+
+/// Promotes lazy-load image attributes (`data-src` / `data-original`) onto `src` when `src`
+/// is missing, empty, or a placeholder (`data:image/svg+xml` / `data:image/gif`).
+pub fn promote_lazy_images(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    if !lower.contains("data-src=") && !lower.contains("data-original=") {
+        return html.to_string();
+    }
+
+    let mut out = String::with_capacity(html.len() + 128);
+    let mut cursor = 0;
+
+    while let Some(rel_start) = lower[cursor..].find("<img") {
+        let tag_start = cursor + rel_start;
+        let after_name = tag_start + "<img".len();
+        if let Some(next_ch) = html[after_name..].chars().next()
+            && !next_ch.is_ascii_whitespace()
+            && next_ch != '>'
+            && next_ch != '/'
+        {
+            out.push_str(&html[cursor..after_name]);
+            cursor = after_name;
+            continue;
+        }
+        let Some(rel_end) = html[tag_start..].find('>') else {
+            break;
+        };
+        let tag_end = tag_start + rel_end + 1;
+        let tag = &html[tag_start..tag_end];
+        out.push_str(&html[cursor..tag_start]);
+
+        let current_src = extract_attr_value(tag, "src").unwrap_or_default();
+        let src_lower = current_src.trim().to_ascii_lowercase();
+        let is_placeholder = src_lower.is_empty()
+            || src_lower.starts_with("data:image/svg+xml")
+            || src_lower.starts_with("data:image/gif");
+
+        let lazy = extract_attr_value(tag, "data-src")
+            .or_else(|| extract_attr_value(tag, "data-original"))
+            .map(|s| decode_html_entities(s.trim()))
+            .filter(|s| !s.is_empty());
+
+        if is_placeholder && let Some(real_src) = lazy {
+            let escaped = real_src.replace('"', "&quot;");
+            let updated = replace_or_insert_src_attr(tag, &escaped);
+            out.push_str(&updated);
+        } else {
+            out.push_str(tag);
+        }
+        cursor = tag_end;
+    }
+
+    out.push_str(&html[cursor..]);
+    out
+}
+
+fn replace_or_insert_src_attr(tag: &str, new_src: &str) -> String {
+    let bytes = tag.as_bytes();
+    let mut i = 0;
+    if bytes.first() == Some(&b'<') {
+        i += 1;
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && bytes[i] != b'>'
+            && bytes[i] != b'/'
+        {
+            i += 1;
+        }
+    }
+
+    while i < bytes.len() {
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] == b'>' {
+            break;
+        }
+        let name_start = i;
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && bytes[i] != b'='
+            && bytes[i] != b'>'
+            && bytes[i] != b'/'
+        {
+            i += 1;
+        }
+        let name = &tag[name_start..i];
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let val_end = if i < bytes.len() && bytes[i] == b'=' {
+            i += 1;
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                i
+            } else if bytes[i] == b'"' || bytes[i] == b'\'' {
+                let quote = bytes[i];
+                i += 1;
+                while i < bytes.len() && bytes[i] != quote {
+                    i += 1;
+                }
+                if i < bytes.len() { i + 1 } else { i }
+            } else {
+                while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                    i += 1;
+                }
+                i
+            }
+        } else {
+            i
+        };
+
+        if name.eq_ignore_ascii_case("src") {
+            let mut out = String::with_capacity(tag.len() + new_src.len());
+            out.push_str(&tag[..name_start]);
+            out.push_str(&format!(r#"src="{new_src}""#));
+            out.push_str(&tag[val_end..]);
+            return out;
+        }
+        i = val_end;
+    }
+
+    // No existing `src` attribute — insert right after `<img`.
+    let insert_at = tag
+        .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
+        .unwrap_or(4);
+    let mut out = String::with_capacity(tag.len() + new_src.len() + 10);
+    out.push_str(&tag[..insert_at]);
+    out.push_str(&format!(r#" src="{new_src}""#));
+    out.push_str(&tag[insert_at..]);
+    out
+}
+
+/// Extracts a clean, print-ready article HTML document from a WeChat Official Account
+/// (`mp.weixin.qq.com`) page containing `id="js_content"`.
+pub fn extract_wechat_article(html: &str) -> Option<String> {
+    let content_inner = extract_element_inner_by_id(html, "js_content")?;
+    let title = extract_element_inner_by_id(html, "activity-name")
+        .map(|s| strip_html_tags(s).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_default();
+    let author = extract_element_inner_by_id(html, "js_name")
+        .map(|s| strip_html_tags(s).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_default();
+    let pub_time = extract_element_inner_by_id(html, "publish_time")
+        .map(|s| strip_html_tags(s).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_default();
+
+    let mut meta_parts = Vec::new();
+    if !author.is_empty() {
+        meta_parts.push(format!(r#"<span class="wx-author">{author}</span>"#));
+    }
+    if !pub_time.is_empty() {
+        meta_parts.push(format!(r#"<span class="wx-time">{pub_time}</span>"#));
+    }
+    let meta_html = if meta_parts.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<div class="wx-meta">{}</div>"#, meta_parts.join(" · "))
+    };
+    let title_html = if title.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<h1 class="wx-title">{title}</h1>"#)
+    };
+
+    Some(format!(
+        r#"<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>{title}</title>
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #222222;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.7;
+  }}
+  .wx-article {{
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 4px 0;
+  }}
+  .wx-title {{
+    margin: 0 0 10px 0;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #111111;
+  }}
+  .wx-meta {{
+    margin: 0 0 18px 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e5e7eb;
+    font-size: 12px;
+    color: #6b7280;
+  }}
+  .wx-author {{
+    color: #576b95;
+    font-weight: 600;
+  }}
+  #js_content {{
+    visibility: visible !important;
+    opacity: 1 !important;
+    word-wrap: break-word;
+  }}
+  #js_content img {{
+    max-width: 100% !important;
+    height: auto !important;
+  }}
+  #js_content p {{
+    margin: 0 0 8px 0;
+  }}
+  #js_content section {{
+    max-width: 100%;
+  }}
+  #js_content pre {{
+    overflow: visible !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }}
+  #js_content pre code {{
+    display: block !important;
+    white-space: pre-wrap !important;
+    color: inherit !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", monospace !important;
+  }}
+</style>
+</head>
+<body>
+  <article class="wx-article">
+    {title_html}
+    {meta_html}
+    <div id="js_content">{content_inner}</div>
+  </article>
+</body>
+</html>"#
+    ))
+}
+
+fn extract_element_inner_by_id<'a>(html: &'a str, target_id: &str) -> Option<&'a str> {
+    let patterns = [
+        format!(r#"id="{target_id}""#),
+        format!(r#"id='{target_id}'"#),
+    ];
+    let pos = patterns.iter().find_map(|p| html.find(p.as_str()))?;
+    let tag_start = html[..pos].rfind('<')?;
+    let tag_end_rel = html[tag_start..].find('>')?;
+    let inner_start = tag_start + tag_end_rel + 1;
+
+    let name_slice = &html[tag_start + 1..];
+    let name_len = name_slice
+        .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
+        .unwrap_or(0);
+    let tag_name = name_slice[..name_len].to_ascii_lowercase();
+    if tag_name.is_empty() {
+        return None;
+    }
+
+    let open_pat = format!("<{tag_name}");
+    let close_pat = format!("</{tag_name}");
+    let lower = html.to_ascii_lowercase();
+
+    let mut depth = 1usize;
+    let mut scan = inner_start;
+    while scan < lower.len() && depth > 0 {
+        let next_open = lower[scan..].find(&open_pat).map(|r| scan + r);
+        let next_close = lower[scan..].find(&close_pat).map(|r| scan + r);
+        match (next_open, next_close) {
+            (Some(o), Some(c)) if o < c => {
+                let after = o + open_pat.len();
+                let is_tag = lower[after..]
+                    .chars()
+                    .next()
+                    .is_some_and(|ch| ch.is_ascii_whitespace() || ch == '>' || ch == '/');
+                if is_tag {
+                    let gt = lower[o..].find('>').map(|r| o + r + 1)?;
+                    if !lower[o..gt].trim_end().ends_with("/>") {
+                        depth += 1;
+                    }
+                    scan = gt;
+                } else {
+                    scan = after;
+                }
+            }
+            (_, Some(c)) => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&html[inner_start..c]);
+                }
+                scan = lower[c..]
+                    .find('>')
+                    .map(|r| c + r + 1)
+                    .unwrap_or(lower.len());
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn strip_html_tags(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut in_tag = false;
+    for ch in s.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out
 }
 
 fn is_redirect(status: StatusCode) -> bool {
@@ -648,6 +1023,7 @@ mod tests {
             cookies: vec!["sid=abc".into()],
             timeout_secs: 5,
             insecure: false,
+            user_agent: None,
         })
         .unwrap();
 
@@ -681,5 +1057,30 @@ mod tests {
             seen.iter().all(Option::is_none),
             "auth/cookie headers leaked to cross-origin server: {seen:?}"
         );
+    }
+
+    #[test]
+    fn promotes_lazy_data_src_and_extracts_wechat_article() {
+        let html = r#"<html><body>
+            <div id="noise">ignored</div>
+            <h1 id="activity-name">  测试公众号标题  </h1>
+            <a id="js_name">星辰架构</a>
+            <em id="publish_time">2026-12-27</em>
+            <div id="js_content" style="visibility:hidden">
+                <section><p>正文内容</p></section>
+                <img src="data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E" data-src="https://mmbiz.qpic.cn/a?x=1&amp;y=2" />
+                <img data-original="https://example.com/b.webp" />
+            </div>
+        </body></html>"#;
+
+        let extracted = extract_wechat_article(html).expect("should extract #js_content");
+        assert!(extracted.contains("测试公众号标题"));
+        assert!(extracted.contains("星辰架构"));
+        assert!(extracted.contains("正文内容"));
+        assert!(!extracted.contains("ignored"));
+
+        let promoted = promote_lazy_images(&extracted);
+        assert!(promoted.contains(r#"src="https://mmbiz.qpic.cn/a?x=1&y=2""#));
+        assert!(promoted.contains(r#"src="https://example.com/b.webp""#));
     }
 }
