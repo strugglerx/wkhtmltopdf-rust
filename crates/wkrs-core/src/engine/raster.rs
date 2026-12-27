@@ -95,7 +95,6 @@ pub fn rasterize_pdf_pages(
     };
 
     let scale = (options.dpi / 72.0).clamp(0.25, 8.0);
-    let cache = RenderCache::new();
     let interp_settings = InterpreterSettings::default();
     let render_settings = RenderSettings::default();
     let pixmap_settings = PixmapSettings {
@@ -104,35 +103,113 @@ pub fn rasterize_pdf_pages(
         bg_color: WHITE,
     };
 
-    let mut outputs = Vec::with_capacity(indices.len());
-    for idx in indices {
-        let pixmap = hayro::render(
-            &pages[idx],
-            &cache,
-            &interp_settings,
-            &render_settings,
-            &pixmap_settings,
-        );
-        let width = pixmap.width() as u32;
-        let height = pixmap.height() as u32;
-        let rgba_premul = pixmap.data_as_u8_slice();
+    #[cfg(not(target_arch = "wasm32"))]
+    let worker_count = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(indices.len());
+    #[cfg(target_arch = "wasm32")]
+    let worker_count = 1usize;
 
-        let bytes = match options.format {
-            OutputImageFormat::Png => encode_rgba_png(rgba_premul, width, height)?,
-            OutputImageFormat::Jpeg => {
-                encode_rgba_jpeg(rgba_premul, width, height, options.quality)?
-            }
-        };
-
-        outputs.push(RasterizedPage {
-            page_number: idx + 1,
-            width,
-            height,
-            bytes,
-        });
+    if worker_count <= 1 {
+        let cache = RenderCache::new();
+        let mut outputs = Vec::with_capacity(indices.len());
+        for idx in indices {
+            outputs.push(render_single_page(
+                &pages[idx],
+                idx + 1,
+                &cache,
+                &interp_settings,
+                &render_settings,
+                &pixmap_settings,
+                options.format,
+                options.quality,
+            )?);
+        }
+        return Ok(outputs);
     }
 
+    let chunk_size = indices.len().div_ceil(worker_count);
+    let mut outputs: Vec<RasterizedPage> = Vec::with_capacity(indices.len());
+    let errors: Vec<anyhow::Error> = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(worker_count);
+        for chunk in indices.chunks(chunk_size) {
+            let pages_ref = &pages;
+            let interp_ref = &interp_settings;
+            let render_ref = &render_settings;
+            let pixmap_ref = &pixmap_settings;
+            let fmt = options.format;
+            let quality = options.quality;
+            handles.push(scope.spawn(move || -> Result<Vec<RasterizedPage>> {
+                let cache = RenderCache::new();
+                let mut local = Vec::with_capacity(chunk.len());
+                for &idx in chunk {
+                    local.push(render_single_page(
+                        &pages_ref[idx],
+                        idx + 1,
+                        &cache,
+                        interp_ref,
+                        render_ref,
+                        pixmap_ref,
+                        fmt,
+                        quality,
+                    )?);
+                }
+                Ok(local)
+            }));
+        }
+
+        let mut errs = Vec::new();
+        for handle in handles {
+            match handle.join() {
+                Ok(Ok(mut part)) => outputs.append(&mut part),
+                Ok(Err(err)) => errs.push(err),
+                Err(_) => errs.push(anyhow!("rasterization worker thread panicked")),
+            }
+        }
+        errs
+    });
+
+    if let Some(first_err) = errors.into_iter().next() {
+        return Err(first_err);
+    }
+    outputs.sort_by_key(|p| p.page_number);
     Ok(outputs)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_single_page<'a>(
+    page: &'a hayro::hayro_syntax::page::Page<'a>,
+    page_number: usize,
+    cache: &RenderCache<'a>,
+    interp_settings: &InterpreterSettings,
+    render_settings: &RenderSettings,
+    pixmap_settings: &PixmapSettings,
+    format: OutputImageFormat,
+    quality: u8,
+) -> Result<RasterizedPage> {
+    let pixmap = hayro::render(
+        page,
+        cache,
+        interp_settings,
+        render_settings,
+        pixmap_settings,
+    );
+    let width = pixmap.width() as u32;
+    let height = pixmap.height() as u32;
+    let rgba_premul = pixmap.data_as_u8_slice();
+
+    let bytes = match format {
+        OutputImageFormat::Png => encode_rgba_png(rgba_premul, width, height)?,
+        OutputImageFormat::Jpeg => encode_rgba_jpeg(rgba_premul, width, height, quality)?,
+    };
+
+    Ok(RasterizedPage {
+        page_number,
+        width,
+        height,
+        bytes,
+    })
 }
 
 fn encode_rgba_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {

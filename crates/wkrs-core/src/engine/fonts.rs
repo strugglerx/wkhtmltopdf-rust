@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use blitz_dom::FontContext;
 use krilla::Data;
@@ -25,15 +25,47 @@ const FALLBACK_CJK_FONT_PATHS: &[&str] = &[
 ];
 
 static SYSTEM_FONT_CONTEXT: OnceLock<FontContext> = OnceLock::new();
+/// Keyed by `(len, sampled_content_hash)` rather than `Blob::id()` because `fontique`'s
+/// `SourceCache` stores `WeakBlob`s and mints a fresh `Blob::id()` whenever a font is
+/// re-mapped on a later request.
+type FontBlobMap = HashMap<(usize, u64), Arc<Vec<u8>>>;
+
+static SYSTEM_FONT_BLOBS: OnceLock<RwLock<FontBlobMap>> = OnceLock::new();
+
+fn system_font_blobs() -> &'static RwLock<FontBlobMap> {
+    SYSTEM_FONT_BLOBS.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Fast deterministic content fingerprint (`(len, fnv1a_hash)` over head/middle/tail samples).
+fn blob_fingerprint(data: &[u8]) -> (usize, u64) {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let feed = |h: &mut u64, slice: &[u8]| {
+        for &b in slice {
+            *h ^= b as u64;
+            *h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    const SAMPLE: usize = 256;
+    if data.len() <= SAMPLE * 3 {
+        feed(&mut hash, data);
+    } else {
+        let mid = data.len() / 2 - SAMPLE / 2;
+        feed(&mut hash, &data[..SAMPLE]);
+        feed(&mut hash, &data[mid..mid + SAMPLE]);
+        feed(&mut hash, &data[data.len() - SAMPLE..]);
+    }
+    (data.len(), hash)
+}
 
 /// Per-document (and cross-request for system fonts) shared font state.
 ///
 /// Reuses one `shared: true` `parley::FontContext` (`O(1)` clone backed by `Arc`) and
-/// deduplicates copied font blobs (`Arc<Vec<u8>>`) by `Blob::id()` across Cover, TOC,
-/// Body, every page's Header/Footer, and Back Cover.
+/// deduplicates copied font blobs (`Arc<Vec<u8>>`) by `Blob::id()` both within a document
+/// and process-wide for shared system fonts (zero re-copying on warm `--serve` requests).
 pub struct SharedFontState {
     font_ctx: FontContext,
     blob_cache: HashMap<u64, Arc<Vec<u8>>>,
+    use_global_blob_cache: bool,
     first_custom_font: Option<Font>,
 }
 
@@ -80,6 +112,7 @@ impl SharedFontState {
         Self {
             font_ctx,
             blob_cache: HashMap::new(),
+            use_global_blob_cache: font_dir.is_none() && custom_fonts.is_empty(),
             first_custom_font,
         }
     }
@@ -90,12 +123,38 @@ impl SharedFontState {
     }
 
     /// Returns a deduplicated `Arc<Vec<u8>>` for a Parley font blob so large `.ttc` CJK
-    /// collections (e.g. 25–60 MB) are copied at most once per document render.
+    /// collections (e.g. 25–60 MB) are copied at most once per document (and once per
+    /// process for system fonts).
     pub fn blob_bytes(&mut self, blob: &Blob<u8>) -> Arc<Vec<u8>> {
-        self.blob_cache
-            .entry(blob.id())
-            .or_insert_with(|| Arc::new(blob.data().to_vec()))
-            .clone()
+        let id = blob.id();
+        if let Some(cached) = self.blob_cache.get(&id) {
+            return Arc::clone(cached);
+        }
+
+        if self.use_global_blob_cache {
+            let key = blob_fingerprint(blob.data());
+            let global = system_font_blobs();
+            if let Some(cached) = global
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&key)
+                .cloned()
+            {
+                self.blob_cache.insert(id, Arc::clone(&cached));
+                return cached;
+            }
+            let copied = Arc::new(blob.data().to_vec());
+            global
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(key, Arc::clone(&copied));
+            self.blob_cache.insert(id, Arc::clone(&copied));
+            return copied;
+        }
+
+        let copied = Arc::new(blob.data().to_vec());
+        self.blob_cache.insert(id, Arc::clone(&copied));
+        copied
     }
 
     /// Returns a `krilla::text::Font` from the first in-memory custom font (if provided).
@@ -279,6 +338,7 @@ mod tests {
         let mut state = SharedFontState {
             font_ctx,
             blob_cache: HashMap::new(),
+            use_global_blob_cache: false,
             first_custom_font: None,
         };
         let html = r#"<!DOCTYPE html><html><body style="font-family: 'NonExistent', sans-serif;">
@@ -294,6 +354,34 @@ mod tests {
         assert!(
             glyph_runs > 0,
             "expected non-empty GlyphRun with generic fallback font"
+        );
+    }
+
+    #[test]
+    fn global_font_blob_cache_deduplicates_distinct_blob_ids_with_same_bytes() {
+        let payload = vec![0x42_u8; 4096];
+        let b1 = Blob::new(Arc::new(payload.clone()));
+        let b2 = Blob::new(Arc::new(payload));
+        assert_ne!(b1.id(), b2.id());
+
+        let mut s1 = SharedFontState {
+            font_ctx: init_system_font_context(),
+            blob_cache: HashMap::new(),
+            use_global_blob_cache: true,
+            first_custom_font: None,
+        };
+        let mut s2 = SharedFontState {
+            font_ctx: init_system_font_context(),
+            blob_cache: HashMap::new(),
+            use_global_blob_cache: true,
+            first_custom_font: None,
+        };
+
+        let a1 = s1.blob_bytes(&b1);
+        let a2 = s2.blob_bytes(&b2);
+        assert!(
+            Arc::ptr_eq(&a1, &a2),
+            "expected identical Arc allocation across distinct Blob IDs with matching font bytes"
         );
     }
 }

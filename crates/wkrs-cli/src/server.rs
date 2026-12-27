@@ -697,7 +697,15 @@ async fn resolve_body_input(
     url: Option<String>,
     http_opts: &HttpClientOptions,
     engine_opts: &EngineRequestOpts<'_>,
-) -> Result<(HttpFetcher, String, Option<Url>, HashMap<String, Vec<u8>>), Response> {
+) -> Result<
+    (
+        HttpFetcher,
+        String,
+        Option<Url>,
+        HashMap<String, Arc<Vec<u8>>>,
+    ),
+    Response,
+> {
     let fetcher = HttpFetcher::new(http_opts).map_err(|err| {
         (
             StatusCode::BAD_REQUEST,
@@ -804,7 +812,7 @@ async fn hydrate_optional_fragment(
     fetcher: &HttpFetcher,
     fragment: Option<String>,
     base_url: Option<&Url>,
-    preloaded_images: &mut HashMap<String, Vec<u8>>,
+    preloaded_images: &mut HashMap<String, Arc<Vec<u8>>>,
 ) -> Option<String> {
     let html = fragment?;
     let lower = html.to_ascii_lowercase();

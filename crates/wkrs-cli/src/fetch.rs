@@ -7,6 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -49,7 +50,7 @@ impl HttpClientOptions {
 #[derive(Debug, Default)]
 pub struct HydratedHtml {
     pub html: String,
-    pub images: HashMap<String, Vec<u8>>,
+    pub images: HashMap<String, Arc<Vec<u8>>>,
 }
 
 /// Parses a `KEY:VALUE` CLI header string (splitting on the first colon).
@@ -321,11 +322,11 @@ impl HttpFetcher {
         &self,
         html: &str,
         base_url: Option<&Url>,
-    ) -> HashMap<String, Vec<u8>> {
+    ) -> HashMap<String, Arc<Vec<u8>>> {
         let lower = html.to_ascii_lowercase();
         let mut cursor = 0;
-        let mut images: HashMap<String, Vec<u8>> = HashMap::new();
-        let mut url_cache: HashMap<String, Option<Vec<u8>>> = HashMap::new();
+        let mut images: HashMap<String, Arc<Vec<u8>>> = HashMap::new();
+        let mut url_cache: HashMap<String, Option<Arc<Vec<u8>>>> = HashMap::new();
         let mut seen_keys: HashSet<String> = HashSet::new();
 
         while let Some(rel_start) = lower[cursor..].find("<img") {
@@ -373,7 +374,7 @@ impl HttpFetcher {
                 cached.clone()
             } else {
                 let res = match self.fetch_bytes(&target_url, base_url).await {
-                    Ok(bytes) => Some(bytes),
+                    Ok(bytes) => Some(Arc::new(bytes)),
                     Err(err) => {
                         warn!(url = %target_url, error = %err, "failed to fetch remote image");
                         None
@@ -661,12 +662,15 @@ mod tests {
         assert!(hydrated.html.contains("h1 { color: #1d4ed8; }"));
         assert!(!hydrated.html.contains("<link"));
         assert_eq!(
-            hydrated.images.get("/assets/logo.png").map(Vec::as_slice),
+            hydrated
+                .images
+                .get("/assets/logo.png")
+                .map(|b| b.as_slice()),
             Some(TINY_PNG)
         );
         let cross_key = format!("http://{cross_addr}/cdn.png");
         assert_eq!(
-            hydrated.images.get(&cross_key).map(Vec::as_slice),
+            hydrated.images.get(&cross_key).map(|b| b.as_slice()),
             Some(TINY_PNG)
         );
 

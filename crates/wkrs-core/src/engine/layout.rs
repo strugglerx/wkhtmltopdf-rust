@@ -972,7 +972,7 @@ fn parse_object_fit(dbg: &str) -> ImageFit {
 fn preload_document_images(
     doc: &mut BaseDocument,
     base_dir: Option<&Path>,
-    preloaded: &HashMap<String, Vec<u8>>,
+    preloaded: &HashMap<String, Arc<Vec<u8>>>,
 ) -> HashMap<usize, LoadedImage> {
     let mut pending: Vec<(usize, String)> = Vec::new();
     let root_id = doc.root_element().id;

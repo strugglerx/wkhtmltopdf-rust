@@ -205,7 +205,7 @@ async fn render_once(
         (read_text_file(input_path, "input HTML")?, None)
     };
 
-    let mut preloaded_images: HashMap<String, Vec<u8>> = HashMap::new();
+    let mut preloaded_images: HashMap<String, Arc<Vec<u8>>> = HashMap::new();
     let body_html = hydrate_if_needed(
         &fetcher,
         raw_body_html,
@@ -499,7 +499,7 @@ async fn hydrate_if_needed(
     html: String,
     base_url: Option<&Url>,
     base_dir: Option<&Path>,
-    preloaded_images: &mut HashMap<String, Vec<u8>>,
+    preloaded_images: &mut HashMap<String, Arc<Vec<u8>>>,
 ) -> String {
     let lower = html.to_ascii_lowercase();
     let needs_hydration = base_url.is_some()
@@ -546,7 +546,7 @@ async fn load_optional_hydrated_html(
     source: Option<&str>,
     page_origin: Option<&Url>,
     label: &str,
-    preloaded_images: &mut HashMap<String, Vec<u8>>,
+    preloaded_images: &mut HashMap<String, Arc<Vec<u8>>>,
 ) -> Result<Option<String>> {
     let Some((html, asset_url)) =
         load_optional_text_source(fetcher, source, page_origin, label).await?

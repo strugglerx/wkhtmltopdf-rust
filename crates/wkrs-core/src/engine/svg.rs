@@ -2,9 +2,23 @@
 //! Remains 100% WebAssembly-portable by gating system font discovery on native targets.
 
 use std::sync::Arc;
+#[cfg(all(not(target_arch = "wasm32"), feature = "system-fonts"))]
+use std::sync::OnceLock;
 
 use tracing::warn;
 use usvg::{Options, Tree};
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "system-fonts"))]
+static SYSTEM_SVG_FONTDB: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "system-fonts"))]
+fn shared_svg_fontdb() -> &'static Arc<usvg::fontdb::Database> {
+    SYSTEM_SVG_FONTDB.get_or_init(|| {
+        let mut db = usvg::fontdb::Database::new();
+        db.load_system_fonts();
+        Arc::new(db)
+    })
+}
 
 /// Parsed vector SVG tree with integer intrinsic pixel dimensions derived from `viewBox`/`width`/`height`.
 #[derive(Debug, Clone)]
@@ -23,7 +37,7 @@ pub fn parse_svg_bytes(bytes: &[u8]) -> Option<ParsedSvg> {
     let mut opts = Options::default();
     #[cfg(all(not(target_arch = "wasm32"), feature = "system-fonts"))]
     {
-        opts.fontdb_mut().load_system_fonts();
+        opts.fontdb = Arc::clone(shared_svg_fontdb());
     }
     let tree = match Tree::from_data(bytes, &opts) {
         Ok(t) => t,

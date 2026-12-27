@@ -88,11 +88,12 @@ pub fn load_image_src(src: &str, base_dir: Option<&Path>) -> Option<LoadedImage>
 }
 
 /// Resolves an HTML `<img src="...">` attribute checking `preloaded` remote image bytes
-/// first, then Base64 `data:` URIs, then local file paths relative to `base_dir`.
+/// first (zero-copy `Arc` clone), then Base64 `data:` URIs, then local file paths relative
+/// to `base_dir`.
 pub fn load_image_src_with_cache(
     src: &str,
     base_dir: Option<&Path>,
-    preloaded: Option<&HashMap<String, Vec<u8>>>,
+    preloaded: Option<&HashMap<String, Arc<Vec<u8>>>>,
 ) -> Option<LoadedImage> {
     let trimmed = src.trim();
     if trimmed.is_empty() {
@@ -102,7 +103,7 @@ pub fn load_image_src_with_cache(
     if let Some(cache) = preloaded
         && let Some(bytes) = cache.get(trimmed)
     {
-        return parse_image_bytes(bytes.clone());
+        return parse_image_bytes_arc(Arc::clone(bytes));
     }
 
     let raw_bytes = if let Some(rest) = trimmed.strip_prefix("data:") {
@@ -148,10 +149,15 @@ pub fn load_image_src_with_cache(
 
 /// Detects PNG/JPEG/SVG format from magic bytes and parses intrinsic `(width, height)`.
 pub fn parse_image_bytes(bytes: Vec<u8>) -> Option<LoadedImage> {
+    parse_image_bytes_arc(Arc::new(bytes))
+}
+
+/// Zero-copy variant of [`parse_image_bytes`] that reuses an existing `Arc<Vec<u8>>`.
+pub fn parse_image_bytes_arc(bytes: Arc<Vec<u8>>) -> Option<LoadedImage> {
     if let Some((w, h)) = parse_png_dimensions(&bytes) {
         return Some(LoadedImage {
             content: LoadedImageData::Raster {
-                data: Arc::new(bytes),
+                data: bytes,
                 format: ImageFormat::Png,
             },
             intrinsic_width: w,
@@ -161,7 +167,7 @@ pub fn parse_image_bytes(bytes: Vec<u8>) -> Option<LoadedImage> {
     if let Some((w, h)) = parse_jpeg_dimensions(&bytes) {
         return Some(LoadedImage {
             content: LoadedImageData::Raster {
-                data: Arc::new(bytes),
+                data: bytes,
                 format: ImageFormat::Jpeg,
             },
             intrinsic_width: w,

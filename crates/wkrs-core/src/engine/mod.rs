@@ -71,7 +71,8 @@ pub struct RenderOptions {
     pub custom_fonts: Vec<Vec<u8>>,
     /// Pre-fetched remote images keyed by HTML-decoded `<img src="...">` attribute value
     /// (populated by `wkrs-cli`'s native HTTP fetcher; keeps `wkrs-core` WASM-portable).
-    pub preloaded_images: Arc<HashMap<String, Vec<u8>>>,
+    /// Values are `Arc`-wrapped for zero-copy sharing across headers, footers, and pages.
+    pub preloaded_images: Arc<HashMap<String, Arc<Vec<u8>>>>,
     /// Optional explicit page height override in PDF points (used for continuous `--long-image` mode).
     pub custom_page_height_pt: Option<f32>,
     /// Optional PDF metadata (`/Title`, `/Author`, `/Subject`).
