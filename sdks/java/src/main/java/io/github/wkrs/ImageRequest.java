@@ -18,6 +18,10 @@ public final class ImageRequest {
     private final List<String> cookies;
     private final Integer httpTimeout;
     private final Boolean insecure;
+    private final String engine;
+    private final String cdpUrl;
+    private final String waitForSelector;
+    private final Integer waitMs;
     private final ImageFormat format;
     private final Float dpi;
     private final Integer quality;
@@ -43,6 +47,10 @@ public final class ImageRequest {
                 : Collections.unmodifiableList(new ArrayList<>(b.cookies));
         this.httpTimeout = b.httpTimeout;
         this.insecure = b.insecure;
+        this.engine = b.engine;
+        this.cdpUrl = b.cdpUrl;
+        this.waitForSelector = b.waitForSelector;
+        this.waitMs = b.waitMs;
         this.format = b.format;
         this.dpi = b.dpi;
         this.quality = b.quality;
@@ -81,6 +89,10 @@ public final class ImageRequest {
                 .field("cookies", cookies)
                 .field("http_timeout", httpTimeout)
                 .field("insecure", insecure)
+                .field("engine", engine)
+                .field("cdp_url", cdpUrl)
+                .field("wait_for_selector", waitForSelector)
+                .field("wait_ms", waitMs)
                 .field("format", format != null ? format.toJsonValue() : null)
                 .field("dpi", dpi)
                 .field("quality", quality)
@@ -103,6 +115,10 @@ public final class ImageRequest {
     public List<String> getCookies() { return cookies; }
     public Integer getHttpTimeout() { return httpTimeout; }
     public Boolean getInsecure() { return insecure; }
+    public String getEngine() { return engine; }
+    public String getCdpUrl() { return cdpUrl; }
+    public String getWaitForSelector() { return waitForSelector; }
+    public Integer getWaitMs() { return waitMs; }
     public ImageFormat getFormat() { return format; }
     public Float getDpi() { return dpi; }
     public Integer getQuality() { return quality; }
@@ -124,6 +140,10 @@ public final class ImageRequest {
         private final List<String> cookies = new ArrayList<>();
         private Integer httpTimeout;
         private Boolean insecure;
+        private String engine;
+        private String cdpUrl;
+        private String waitForSelector;
+        private Integer waitMs;
         private ImageFormat format;
         private Float dpi;
         private Integer quality;
@@ -196,6 +216,29 @@ public final class ImageRequest {
 
         public Builder insecure(boolean insecure) {
             this.insecure = insecure;
+            return this;
+        }
+
+        public Builder engine(String engine) {
+            this.engine = engine;
+            return this;
+        }
+
+        public Builder cdpUrl(String cdpUrl) {
+            this.cdpUrl = cdpUrl;
+            return this;
+        }
+
+        public Builder waitForSelector(String waitForSelector) {
+            this.waitForSelector = waitForSelector;
+            return this;
+        }
+
+        public Builder waitMs(int waitMs) {
+            if (waitMs < 0) {
+                throw new IllegalArgumentException("waitMs must be >= 0, got: " + waitMs);
+            }
+            this.waitMs = waitMs;
             return this;
         }
 

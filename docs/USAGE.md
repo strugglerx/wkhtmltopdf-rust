@@ -62,8 +62,8 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `<INPUT>` | — | Input body HTML file path or `http(s)://` URL (required unless `--serve` is set) |
-| `<OUTPUT>` | — | Output PDF file path (required unless `--serve` is set; parent directories are created automatically) |
+| `<INPUT>` | — | Input body HTML file path, `http(s)://` URL, or `-` to read from `stdin` (required unless `--serve` is set) |
+| `<OUTPUT>` | — | Output PDF/image file path or `-` to write binary bytes to `stdout` (required unless `--serve` is set; parent dirs auto-created) |
 
 ### Document Assembly (Covers & TOC)
 
@@ -154,6 +154,19 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--cookie <COOKIE>` | — | Custom HTTP `Cookie` entry (repeatable, e.g. `sid=abc`), sent **only** to same-origin URLs |
 | `--http-timeout <SECS>` | `15` | Timeout in seconds for outbound HTTP/HTTPS fetches |
 | `--insecure` | `false` | Allow self-signed or invalid TLS certificates for internal/intranet HTTPS URLs |
+
+### PDF Metadata, Hot Reload & Hybrid CDP Engine
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--pdf-title <TEXT>` | HTML `<title>` | PDF document metadata `/Title` |
+| `--pdf-author <TEXT>` | — | PDF document metadata `/Author` |
+| `--pdf-subject <TEXT>` | — | PDF document metadata `/Subject` |
+| `--watch` | `false` | Poll input HTML & auxiliary files (500ms) and re-render automatically on change |
+| `--engine <MODE>` | `native` | Engine mode: `native` (pure-Rust Blitz+Krilla) or `cdp` (hybrid Chrome JS/ECharts hydration) |
+| `--cdp-url <WS_URL>` | auto-launch | Existing Chrome DevTools WebSocket or HTTP endpoint for `--engine cdp` |
+| `--wait-for-selector <CSS>` | — | Wait until a CSS selector appears before extracting DOM in `--engine cdp` mode |
+| `--wait-ms <MS>` | `500` | Additional settle delay in milliseconds in `--engine cdp` mode |
 
 ### HTTP Service
 
@@ -452,6 +465,46 @@ wkrs \
 - **Automatic remote asset hydration**: External `<link rel="stylesheet">` tags are fetched and inlined as `<style>`, and remote `<img src="...">` images (across body, covers, headers, and footers) are pre-fetched with per-URL deduplication.
 - **Same-origin credential isolation**: Redirects are followed hop-by-hop (up to 10 hops) and `headers`/`cookies` are attached **only** when the request URL matches the page origin (`scheme + host + port`). Credentials are **never** sent to third-party CDNs or across cross-origin redirects.
 
+### CSS `@page` Rules & Native Vector `<svg>`
+
+- **`@page` stylesheet rules**: Declare paper geometry directly inside your HTML `<style>` block (overridden automatically whenever explicit CLI/JSON flags are passed):
+  ```css
+  @page { size: A4 landscape; margin: 14mm 16mm; }
+  @page :first { margin: 0; }
+  ```
+  Supports named presets (`A4`, `A3`, `A5`, `Letter`, `Legal`, `58mm`, `80mm`, `100x180`), `portrait`/`landscape`, explicit `<w> <h>` in `mm`/`cm`/`in`/`pt`/`px`, and 1–4 value margin shorthand.
+- **Native vector `<svg>`**: Inline `<svg>...</svg>`, `<img src="logo.svg">`, and `data:image/svg+xml` URIs are rendered directly as PDF vector paths via `krilla-svg` + `usvg` (zero rasterization blur, atomic across page breaks). See [`examples/svg_and_page_demo.html`](../examples/svg_and_page_demo.html).
+
+### `stdin`/`stdout` Pipes (`-`), `--watch`, & `--engine cdp` Hybrid SPA Mode
+
+```bash
+# Unix pipe: HTML from stdin -> PDF binary to stdout (all logs go to stderr)
+echo '<h1>Piped PDF</h1><p>Pure Rust</p>' | wkrs - - > piped.pdf
+
+# Live template development (watches input, cover, header/footer, TOC, seal files)
+wkrs --watch --cover examples/cover.html --toc examples/demo.html examples/demo.pdf
+
+# Hybrid CDP mode for Vue / React / ECharts SPA pages (canvas charts -> PNG, then full wkrs pipeline!)
+wkrs \
+  --engine cdp \
+  --wait-for-selector ".echarts-ready" \
+  --wait-ms 800 \
+  --toc --watermark "INTERNAL" \
+  https://app.internal/dashboard dashboard.pdf
+```
+
+When `--cdp-url` is omitted under `--engine cdp`, `wkrs` auto-launches a temporary headless Chrome/Chromium instance (cleaned up cleanly by child PID on exit), waits for `--wait-for-selector` + `--wait-ms`, snapshots `<canvas>` elements into inline PNGs, and feeds the hydrated DOM straight into `wkrs-core` so `--cover`, `--toc`, `--watermark`, `--stamp`, and `--paging-seal` all work seamlessly.
+
+### Docker Deployment
+
+```bash
+# Build minimal multi-stage image (debian:bookworm-slim + bundled SIL OFL 1.1 CJK font)
+docker build -t wkrs .
+
+# Run HTTP rendering service on port 8080 (non-root user, --font-dir preconfigured)
+docker run --rm -p 8080:8080 wkrs
+```
+
 ### Browser / WebAssembly (`crates/wkrs-wasm`)
 
 `wkrs-core` compiles cleanly to WebAssembly (WASM) without system fonts. See [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md) for the standalone zero-CDN Web Worker demo:
@@ -519,7 +572,7 @@ curl http://127.0.0.1:8080/health
 
 ### `POST /render-image`
 
-Exports HTML/CSS directly to PNG or JPEG (`200 OK`, `Content-Type: image/png` or `image/jpeg`). Accepts raw `text/html` (returns PNG at 144 DPI) or `application/json` with `html` or `url`, `headers`, `cookies`, `http_timeout`, `insecure`, `format` (`"png"|"jpeg"`), `dpi`, `quality` (`1..=100`), `long_image`, `page`, `page_size` (including `"58mm"`, `"80mm"`, `"100x180"`), `page_width_mm`, `page_height_mm`, `orientation`, and `margin_{top,right,bottom,left}`.
+Exports HTML/CSS directly to PNG or JPEG (`200 OK`, `Content-Type: image/png` or `image/jpeg`). Accepts raw `text/html` (returns PNG at 144 DPI) or `application/json` with `html` or `url`, `headers`, `cookies`, `http_timeout`, `insecure`, `engine`, `cdp_url`, `wait_for_selector`, `wait_ms`, `format` (`"png"|"jpeg"`), `dpi`, `quality` (`1..=100`), `long_image`, `page`, `page_size` (including `"58mm"`, `"80mm"`, `"100x180"`), `page_width_mm`, `page_height_mm`, `orientation`, and `margin_{top,right,bottom,left}`.
 
 ```bash
 curl -X POST http://127.0.0.1:8080/render-image \
@@ -531,7 +584,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### Official SDKs
 
 - **Go SDK**: [`sdks/go/`](../sdks/go/README.md) (`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, pure stdlib)
-- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.4.0`, zero runtime deps)
+- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.5.0`, zero runtime deps)
 
 #### Mode 1: Raw HTML (`Content-Type: text/html`, default)
 
@@ -554,6 +607,13 @@ Provide at least one of `html` or `url`; all other fields are optional:
 | `cookies` | `string[]` | `null` | Custom HTTP cookie entries sent only to same-origin URLs |
 | `http_timeout` | `u64` (secs) | `15` | Outbound HTTP/HTTPS fetch timeout in seconds |
 | `insecure` | `bool` | `false` | Allow self-signed TLS certificates for internal HTTPS URLs |
+| `pdf_title` | `string` | HTML `<title>` | PDF metadata `/Title` |
+| `pdf_author` | `string` | `null` | PDF metadata `/Author` |
+| `pdf_subject` | `string` | `null` | PDF metadata `/Subject` |
+| `engine` | `string` | `"native"` | `"native"` (pure Rust) or `"cdp"` (hybrid Chrome JS hydration) |
+| `cdp_url` | `string` | `null` | Chrome DevTools WebSocket/HTTP endpoint for `engine: "cdp"` |
+| `wait_for_selector` | `string` | `null` | CSS selector to await in `engine: "cdp"` mode |
+| `wait_ms` | `u64` (ms) | `500` | Extra settle delay in `engine: "cdp"` mode |
 | `cover_html` | `string` | `null` | Full-bleed front cover HTML |
 | `back_cover_html` | `string` | `null` | Full-bleed back cover HTML |
 | `toc` | `bool` | `false` | Enable automatic Table of Contents |

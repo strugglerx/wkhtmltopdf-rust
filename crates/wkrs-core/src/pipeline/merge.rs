@@ -6,20 +6,23 @@ use tracing::debug;
 use crate::engine::chrome::{
     ChromeConfig, PageTemplateContext, render_all_footer_bands, render_all_header_bands,
 };
+use crate::engine::css_page::parse_css_page_rules;
 use crate::engine::fonts::SharedFontState;
 use crate::engine::layout::layout_html_with_fonts;
 use crate::engine::overlay::{
     PagingSealConfig, StampConfig, WatermarkConfig, resolve_watermark_font,
 };
 use crate::engine::paginate::paginate_display_list;
-use crate::engine::pdf::render_document_to_pdf;
+use crate::engine::pdf::render_document_to_pdf_with_metadata;
 use crate::engine::{
-    ComposedPage, DisplayItem, DocumentOverlays, Margins, Orientation, PageSlice, RenderOptions,
+    ComposedPage, DisplayItem, DocumentOverlays, Margins, Orientation, PageSize, PageSlice,
+    RenderOptions, mm_to_pt,
 };
 use crate::pipeline::toc::{
     HeadingEntry, TocOptions, TocTheme, active_section_for_page, build_outline,
     displayed_page_number, render_toc_html,
 };
+use crate::types::PdfMetadata;
 
 /// Full multi-segment document pipeline request shared by CLI, HTTP server, and WASM modes.
 #[derive(Debug, Clone)]
@@ -61,9 +64,39 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
         SharedFontState::new_with_bytes(req.options.font_dir.as_deref(), &req.options.custom_fonts);
     let mut composed_pages: Vec<ComposedPage> = Vec::new();
 
+    // 0. Apply CSS `@page` rules when request uses default geometry (explicit options take precedence).
+    let css_page = parse_css_page_rules(&req.body_html);
+    let mut base_options = req.options.clone();
+    if base_options.page_size == PageSize::A4
+        && let Some(sz) = css_page.size
+    {
+        base_options.page_size = sz;
+    }
+    if base_options.orientation == Orientation::Portrait
+        && let Some(ori) = css_page.orientation
+    {
+        base_options.orientation = ori;
+    }
+    if base_options.margins == Margins::default()
+        && let Some([t, r, b, l]) = css_page.margins_mm
+    {
+        if let Some(v) = t {
+            base_options.margins.top_pt = mm_to_pt(v).max(0.0);
+        }
+        if let Some(v) = r {
+            base_options.margins.right_pt = mm_to_pt(v).max(0.0);
+        }
+        if let Some(v) = b {
+            base_options.margins.bottom_pt = mm_to_pt(v).max(0.0);
+        }
+        if let Some(v) = l {
+            base_options.margins.left_pt = mm_to_pt(v).max(0.0);
+        }
+    }
+
     // 1. Optional Cover (full-bleed zero margins, no running header/footer, no overlays).
     let cover_page_count = if let Some(ref cover_html) = req.cover_html {
-        let cover_opts = req.options.with_margins(Margins::zero());
+        let cover_opts = base_options.with_margins(Margins::zero());
         let cover_dl = layout_html_with_fonts(cover_html, &cover_opts, &mut fonts)?;
         let cover_paginated = paginate_display_list(cover_dl, cover_opts.content_height_pt());
         let count = cover_paginated.pages.len();
@@ -83,13 +116,13 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
     };
 
     // 2. Body layout & pagination (supports mixed `<section data-orientation="landscape|portrait">`).
-    let segments = split_orientation_sections(&req.body_html, req.options.orientation);
+    let segments = split_orientation_sections(&req.body_html, base_options.orientation);
     let mut body_pages: Vec<BodySegmentPage> = Vec::new();
     let mut all_headings: Vec<HeadingEntry> = Vec::new();
     let mut body_title = String::new();
 
     for (seg_orientation, seg_html) in segments {
-        let mut seg_opts = req.options.clone();
+        let mut seg_opts = base_options.clone();
         seg_opts.orientation = seg_orientation;
 
         let seg_dl = layout_html_with_fonts(&seg_html, &seg_opts, &mut fonts)?;
@@ -132,8 +165,8 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
                 custom_html_template: req.toc_html.clone(),
             },
         )?;
-        let toc_dl = layout_html_with_fonts(&toc_html, &req.options, &mut fonts)?;
-        let toc_paginated = paginate_display_list(toc_dl, req.options.content_height_pt());
+        let toc_dl = layout_html_with_fonts(&toc_html, &base_options, &mut fonts)?;
+        let toc_paginated = paginate_display_list(toc_dl, base_options.content_height_pt());
         let count = toc_paginated.pages.len();
 
         let use_toc_chrome =
@@ -161,12 +194,12 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
                 .collect();
 
             let hdrs = if toc_chrome.has_header() {
-                render_all_header_bands(&toc_chrome, &toc_contexts, &req.options, &mut fonts)?
+                render_all_header_bands(&toc_chrome, &toc_contexts, &base_options, &mut fonts)?
             } else {
                 vec![None; count]
             };
             let ftrs = if toc_chrome.has_footer() {
-                render_all_footer_bands(&toc_chrome, &toc_contexts, &req.options, &mut fonts)?
+                render_all_footer_bands(&toc_chrome, &toc_contexts, &base_options, &mut fonts)?
             } else {
                 vec![None; count]
             };
@@ -179,7 +212,7 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
             composed_pages.push(ComposedPage {
                 items: toc_paginated.items.clone(),
                 slice,
-                options: req.options.clone(),
+                options: base_options.clone(),
                 header: toc_headers[idx].take(),
                 footer: toc_footers[idx].take(),
                 allow_overlays: false,
@@ -221,18 +254,19 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
         if indices.is_empty() {
             continue;
         }
-        let mut ori_opts = req.options.clone();
+        let mut ori_opts = base_options.clone();
         ori_opts.orientation = orientation;
         let sub_contexts: Vec<PageTemplateContext> = indices
             .iter()
             .map(|&i| template_contexts[i].clone())
             .collect();
 
+        let suppress_first_chrome = css_page.first_hide_header_footer;
         if req.chrome.has_header() {
             let mut sub_headers =
                 render_all_header_bands(&req.chrome, &sub_contexts, &ori_opts, &mut fonts)?;
             for (sub_i, &orig_i) in indices.iter().enumerate() {
-                if orig_i == 0 && req.chrome.no_header_on_first_page {
+                if orig_i == 0 && (req.chrome.no_header_on_first_page || suppress_first_chrome) {
                     continue;
                 }
                 headers[orig_i] = sub_headers[sub_i].take();
@@ -242,7 +276,7 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
             let mut sub_footers =
                 render_all_footer_bands(&req.chrome, &sub_contexts, &ori_opts, &mut fonts)?;
             for (sub_i, &orig_i) in indices.iter().enumerate() {
-                if orig_i == 0 && req.chrome.no_footer_on_first_page {
+                if orig_i == 0 && (req.chrome.no_footer_on_first_page || suppress_first_chrome) {
                     continue;
                 }
                 footers[orig_i] = sub_footers[sub_i].take();
@@ -250,7 +284,23 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
         }
     }
 
-    for (idx, bp) in body_pages.into_iter().enumerate() {
+    for (idx, mut bp) in body_pages.into_iter().enumerate() {
+        if idx == 0
+            && let Some([t, r, b, l]) = css_page.first_margins_mm
+        {
+            if let Some(v) = t {
+                bp.options.margins.top_pt = mm_to_pt(v).max(0.0);
+            }
+            if let Some(v) = r {
+                bp.options.margins.right_pt = mm_to_pt(v).max(0.0);
+            }
+            if let Some(v) = b {
+                bp.options.margins.bottom_pt = mm_to_pt(v).max(0.0);
+            }
+            if let Some(v) = l {
+                bp.options.margins.left_pt = mm_to_pt(v).max(0.0);
+            }
+        }
         composed_pages.push(ComposedPage {
             items: bp.items,
             slice: bp.slice,
@@ -263,7 +313,7 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
 
     // 5. Optional Back Cover (full-bleed zero margins, no running header/footer, no overlays).
     let back_cover_page_count = if let Some(ref back_cover_html) = req.back_cover_html {
-        let back_opts = req.options.with_margins(Margins::zero());
+        let back_opts = base_options.with_margins(Margins::zero());
         let back_dl = layout_html_with_fonts(back_cover_html, &back_opts, &mut fonts)?;
         let back_paginated = paginate_display_list(back_dl, back_opts.content_height_pt());
         let count = back_paginated.pages.len();
@@ -287,13 +337,25 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
         &all_headings,
         body_start_page_0idx,
         total_physical_pages,
-        req.options.margins.top_pt,
+        base_options.margins.top_pt,
     );
+
+    let effective_metadata = PdfMetadata {
+        title: req.options.metadata.title.clone().or_else(|| {
+            if body_title.trim().is_empty() {
+                None
+            } else {
+                Some(body_title.clone())
+            }
+        }),
+        author: req.options.metadata.author.clone(),
+        subject: req.options.metadata.subject.clone(),
+    };
 
     let watermark_font = if req.watermark.is_some() {
         fonts
             .first_custom_krilla_font()
-            .or_else(|| resolve_watermark_font(req.options.font_dir.as_deref()))
+            .or_else(|| resolve_watermark_font(base_options.font_dir.as_deref()))
     } else {
         None
     };
@@ -318,7 +380,7 @@ pub fn render_document(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
         "rendering unified multi-segment PDF document"
     );
 
-    render_document_to_pdf(&composed_pages, outline, &overlays)
+    render_document_to_pdf_with_metadata(&composed_pages, outline, &overlays, &effective_metadata)
 }
 
 /// Renders the entire body HTML as a single continuous tall PDF page (no page breaks),
@@ -367,7 +429,7 @@ pub fn render_long_image_pdf(req: &DocumentPipelineRequest) -> Result<Vec<u8>> {
         allow_overlays: true,
     };
 
-    render_document_to_pdf(&[page], None, &overlays)
+    render_document_to_pdf_with_metadata(&[page], None, &overlays, &req.options.metadata)
 }
 
 /// Splits an HTML document into ordered `(Orientation, html_doc)` segments whenever
@@ -618,5 +680,64 @@ mod tests {
         assert_eq!(segs[1].0, Orientation::Landscape);
         assert_eq!(segs[2].0, Orientation::Portrait);
         assert!(segs[1].1.contains("Appendix"));
+    }
+
+    #[test]
+    fn renders_css_page_svg_vectors_and_pdf_metadata() {
+        let html = r##"<!DOCTYPE html><html><head><style>
+            @page { size: A4 landscape; margin: 12mm 16mm; }
+        </style></head><body>
+            <h1>SVG &amp; Page Rule</h1>
+            <svg width="80" height="40" viewBox="0 0 80 40">
+                <rect x="2" y="2" width="76" height="36" rx="6" fill="#2563eb" />
+                <circle cx="24" cy="20" r="10" fill="#ffffff" />
+            </svg>
+            <img src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2240%22%20height%3D%2240%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2218%22%20fill%3D%22%2310b981%22%2F%3E%3C%2Fsvg%3E" width="40" height="40" />
+        </body></html>"##;
+
+        let req = DocumentPipelineRequest {
+            body_html: html.into(),
+            cover_html: None,
+            back_cover_html: None,
+            toc: false,
+            toc_title: "目录".into(),
+            toc_subtitle: None,
+            toc_theme: TocTheme::default(),
+            toc_depth: 3,
+            toc_css: None,
+            toc_html: None,
+            toc_header_footer: false,
+            toc_header_html: None,
+            toc_footer_html: None,
+            options: RenderOptions {
+                metadata: PdfMetadata {
+                    title: Some("WKRS Vector Report".into()),
+                    author: Some("Moqi".into()),
+                    subject: Some("SVG and CSS @page Verification".into()),
+                },
+                ..Default::default()
+            },
+            chrome: ChromeConfig::default(),
+            watermark: None,
+            stamp: None,
+            paging_seal: None,
+        };
+
+        let pdf = render_document(&req).expect("should render SVG + @page + metadata PDF");
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(
+            pdf.windows(b"WKRS Vector Report".len())
+                .any(|w| w == b"WKRS Vector Report")
+        );
+        assert!(pdf.windows(b"Moqi".len()).any(|w| w == b"Moqi"));
+        assert!(
+            pdf.windows(b"SVG and CSS @page Verification".len())
+                .any(|w| w == b"SVG and CSS @page Verification")
+        );
+        // A4 landscape MediaBox width is ~841.89 pt.
+        assert!(
+            pdf.windows(b"841.89".len()).any(|w| w == b"841.89"),
+            "expected A4 landscape MediaBox (841.89pt) from CSS @page rule"
+        );
     }
 }

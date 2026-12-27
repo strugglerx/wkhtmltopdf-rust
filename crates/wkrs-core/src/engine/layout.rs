@@ -13,7 +13,8 @@ use parley::layout::PositionedLayoutItem;
 use tracing::debug;
 
 use crate::engine::fonts::SharedFontState;
-use crate::engine::images::{ImageFit, LoadedImage, load_image_src_with_cache};
+use crate::engine::images::{ImageFit, LoadedImage, LoadedImageData, load_image_src_with_cache};
+use crate::engine::svg::{parse_svg_str, rewrite_inline_svgs_as_img};
 use crate::engine::{
     BorderStyle, DisplayItem, DisplayList, FontHandle, HeadingAnchor, RenderOptions,
     RepeatingHeader, Rgba, ShapedGlyph,
@@ -325,7 +326,8 @@ pub fn layout_html_with_size_and_fonts(
         ..Default::default()
     };
 
-    let mut doc = HtmlDocument::from_html(html, config);
+    let normalized_html = ensure_html_doctype(&rewrite_inline_svgs_as_img(html));
+    let mut doc = HtmlDocument::from_html(&normalized_html, config);
     let node_images = preload_document_images(
         &mut doc,
         options.base_dir.as_deref(),
@@ -333,7 +335,11 @@ pub fn layout_html_with_size_and_fonts(
     );
     doc.resolve(0.0);
 
-    let mut ctx = WalkContext::new(fonts, PageBreakRules::from_html(html), node_images);
+    let mut ctx = WalkContext::new(
+        fonts,
+        PageBreakRules::from_html(&normalized_html),
+        node_images,
+    );
     let root_id = doc.root_element().id;
     ctx.title = extract_document_title(&doc, root_id);
 
@@ -645,18 +651,69 @@ fn collect_node(
                 * PT_PER_PX;
             if content_w_pt > 0.5 && content_h_pt > 0.5 {
                 ctx.keep_together.push((y_pt, y_pt + h_pt));
-                ctx.push_item(DisplayItem::Image {
-                    x: content_x_pt,
-                    y: content_y_pt,
-                    w: content_w_pt,
-                    h: content_h_pt,
-                    radii,
-                    data: img.data,
-                    format: img.format,
-                    intrinsic_size: (img.intrinsic_width, img.intrinsic_height),
-                    object_fit,
-                });
+                match img.content {
+                    LoadedImageData::Raster { data, format } => {
+                        ctx.push_item(DisplayItem::Image {
+                            x: content_x_pt,
+                            y: content_y_pt,
+                            w: content_w_pt,
+                            h: content_h_pt,
+                            radii,
+                            data,
+                            format,
+                            intrinsic_size: (img.intrinsic_width, img.intrinsic_height),
+                            object_fit,
+                        });
+                    }
+                    LoadedImageData::Svg(tree) => {
+                        ctx.push_item(DisplayItem::Svg {
+                            x: content_x_pt,
+                            y: content_y_pt,
+                            w: content_w_pt,
+                            h: content_h_pt,
+                            radii,
+                            tree,
+                            intrinsic_size: (img.intrinsic_width, img.intrinsic_height),
+                            object_fit,
+                        });
+                    }
+                }
             }
+        }
+
+        // Handle inline `<svg>...</svg>` elements as native crisp vector graphics.
+        if tag_name == Some("svg") {
+            let xml = serialize_svg_element(doc, node_id, fallback_text_color);
+            if let Some(parsed) = parse_svg_str(&xml) {
+                let draw_w_pt = if w_pt > 0.5 {
+                    w_pt
+                } else {
+                    parsed.intrinsic_width as f32 * PT_PER_PX
+                };
+                let draw_h_pt = if h_pt > 0.5 {
+                    h_pt
+                } else {
+                    parsed.intrinsic_height as f32 * PT_PER_PX
+                };
+                if draw_w_pt > 0.5 && draw_h_pt > 0.5 {
+                    let bottom = y_pt + draw_h_pt;
+                    if bottom > ctx.max_y_pt {
+                        ctx.max_y_pt = bottom;
+                    }
+                    ctx.keep_together.push((y_pt, bottom));
+                    ctx.push_item(DisplayItem::Svg {
+                        x: x_pt,
+                        y: y_pt,
+                        w: draw_w_pt,
+                        h: draw_h_pt,
+                        radii,
+                        tree: parsed.tree,
+                        intrinsic_size: (parsed.intrinsic_width, parsed.intrinsic_height),
+                        object_fit: ImageFit::Contain,
+                    });
+                }
+            }
+            return;
         }
 
         let border = layout.border;
@@ -957,6 +1014,108 @@ fn collect_img_sources(doc: &BaseDocument, node_id: usize, out: &mut Vec<(usize,
     }
     for &child_id in &node.children {
         collect_img_sources(doc, child_id, out);
+    }
+}
+
+/// Recursively serializes an inline `<svg>` DOM subtree into standalone SVG XML for `usvg`.
+/// Ensures `xmlns="http://www.w3.org/2000/svg"` is present and substitutes `currentColor`.
+fn serialize_svg_element(doc: &BaseDocument, node_id: usize, fallback_color: Rgba) -> String {
+    let hex_color = format!(
+        "#{:02x}{:02x}{:02x}",
+        fallback_color.r, fallback_color.g, fallback_color.b
+    );
+    let mut out = String::with_capacity(512);
+    write_svg_node(doc, node_id, true, &hex_color, &mut out);
+    out
+}
+
+/// Ensures fragments start with `<!DOCTYPE html>` so `blitz-html`'s parser avoids quirks-mode
+/// `println!("ERROR: Unexpected token")` output that would corrupt binary `stdout` pipes (`-`).
+fn ensure_html_doctype(html: &str) -> String {
+    let trimmed = html.trim_start();
+    if trimmed.len() >= 9 && trimmed[..9].eq_ignore_ascii_case("<!doctype") {
+        html.to_string()
+    } else {
+        format!("<!DOCTYPE html>\n{html}")
+    }
+}
+
+fn write_svg_node(
+    doc: &BaseDocument,
+    node_id: usize,
+    is_root: bool,
+    current_color: &str,
+    out: &mut String,
+) {
+    let Some(node) = doc.get_node(node_id) else {
+        return;
+    };
+    match &node.data {
+        NodeData::Text(t) => {
+            escape_xml_text(&t.content, out);
+        }
+        NodeData::Element(el) => {
+            let tag = el.name.local.as_ref();
+            out.push('<');
+            out.push_str(tag);
+
+            let mut has_xmlns = false;
+            for attr in el.attrs() {
+                let name = attr.name.local.as_ref();
+                if name == "xmlns" {
+                    has_xmlns = true;
+                }
+                let val = if attr.value.contains("currentColor") {
+                    attr.value.replace("currentColor", current_color)
+                } else {
+                    attr.value.clone()
+                };
+                out.push(' ');
+                out.push_str(name);
+                out.push_str("=\"");
+                escape_xml_attr(&val, out);
+                out.push('"');
+            }
+            if is_root && !has_xmlns {
+                out.push_str(r#" xmlns="http://www.w3.org/2000/svg""#);
+            }
+
+            if node.children.is_empty() {
+                out.push_str("/>");
+            } else {
+                out.push('>');
+                for &child_id in &node.children {
+                    write_svg_node(doc, child_id, false, current_color, out);
+                }
+                out.push_str("</");
+                out.push_str(tag);
+                out.push('>');
+            }
+        }
+        _ => {}
+    }
+}
+
+fn escape_xml_text(s: &str, out: &mut String) {
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(ch),
+        }
+    }
+}
+
+fn escape_xml_attr(s: &str, out: &mut String) {
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(ch),
+        }
     }
 }
 

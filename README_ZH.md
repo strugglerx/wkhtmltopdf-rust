@@ -46,6 +46,12 @@
       <sub><b>80mm 热敏小票（POS）</b><br/><code>--page-size 80mm --long-image --dpi 203</code> · 自适应裁切</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="3" width="100%">
+      <img src="docs/assets/preview_svg_page.jpg" alt="CSS @page 横向布局与原生矢量 SVG 图表" width="82%" /><br/>
+      <sub><b>CSS <code>@page</code> 横向版式 + 原生矢量 <code>&lt;svg&gt;</code></b><br/><code>krilla-svg</code> + <code>usvg</code> 内联柱状/环形图与矢量二维码 — 无限缩放无锯齿</sub>
+    </td>
+  </tr>
 </table>
 
 ## 为什么选择 `wkrs`？（量化优势与典型场景）
@@ -73,7 +79,8 @@
 - **零无头浏览器**：编译为单个原生二进制文件（`wkrs`，内置 PDF + PNG/JPEG 光栅化，Release LTO + strip 约 **15 MB**；v0.1.0 为 `15.4 MiB`，v0.2.x 精简至 `14.4 MiB`），冷启动快、内存占用低。
 - **图片导出（完整替代 `wkhtmltoimage`）**：基于纯 Rust（`hayro` + `jpeg-encoder`）输出高清 PNG/JPEG，支持 `--dpi`、`--quality`、连续长图 `--long-image`、指定单页 `--page` 及 `POST /render-image`。
 - **官方 Go / Java SDK**：零第三方依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与零运行时依赖 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)），均同时支持 HTTP 与 CLI 模式。
-- **基于 Blitz 的现代 CSS 排版**：使用 [`blitz-html`](https://crates.io/crates/blitz-html) 与 [`blitz-dom`](https://crates.io/crates/blitz-dom)（底层集成 `stylo`、`taffy` 与 `parley`），支持 Flexbox、Grid、圆角边框（`border-radius`）、强制分页（`page-break-before: always` / `break-before: page`）、`break-inside: avoid`，以及跨页表格自动重复 `<thead>`。
+- **基于 Blitz 的现代 CSS 排版**：使用 [`blitz-html`](https://crates.io/crates/blitz-html) 与 [`blitz-dom`](https://crates.io/crates/blitz-dom)（底层集成 `stylo`、`taffy` 与 `parley`），支持 Flexbox、Grid、CSS `@page`（`size`、`margin`、`:first`）、原生矢量 `<svg>`（`krilla-svg` + `usvg`）、圆角边框（`border-radius`）、强制分页（`page-break-before: always` / `break-before: page`）、`break-inside: avoid`，以及跨页表格自动重复 `<thead>`。
+- **工程化与动态页面支持**：支持 `stdin`/`stdout` 管道（`wkrs - -`）、`--watch` 热重载、PDF 文档元数据（`--pdf-title`/`--pdf-author`/`--pdf-subject`）、开箱即用的多阶段 `Dockerfile`，以及面向 Vue / React / ECharts 的可选 `--engine cdp` 混合模式。
 - **基于 Krilla 的矢量 PDF 与 CJK 子集化**：使用 [`krilla`](https://crates.io/crates/krilla) 直接输出可选择、可缩放的矢量 PDF，全局共享字体缓存实现单次子集化（支持 TTF/OTF/TTC 字体集合及中文排版），并写入真实的嵌套 PDF 书签大纲（Outline）。
 - **原生多文档报告管线**：将全出血封面（`--cover`）、双遍自动目录（`--toc`，内置 5 套主题：`word` 默认、`modern`、`classic`、`executive`、`minimal`，支持 `--toc-subtitle`、`--toc-header-footer`、`--toc-depth` / `--toc-css` / `--toc-html`）、动态页眉/页脚、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、正文以及全出血封底（`--back-cover`）统一合成到单个 PDF 文档中。
 - **企业级印章与水印**：内置倾斜平铺文字水印（`--watermark`）、透明 PNG 公章（`--stamp`，支持 `--stamp-pages last|first|all|1,3-5`）以及沿正文右边缘切分对齐的跨页**骑缝章**（`--paging-seal`）。
@@ -92,13 +99,16 @@ crates/
 │       ├── types.rs       # PageSize、Orientation、Margins、RenderOptions 与 IR
 │       ├── engine/
 │       │   ├── mod.rs     # 引擎对外门面
+│       │   ├── css_page.rs# CSS @page { size; margin; } 与 @page :first 解析器
 │       │   ├── fonts.rs   # SharedFontState、系统/--font-dir 与内存字体加载
 │       │   ├── images.rs  # PNG/JPEG 头尺寸、Base64 与 object-fit 几何计算
+│       │   ├── svg.rs     # 内联 <svg> 与 data:image/svg+xml 矢量解析（usvg）
 │       │   ├── layout.rs  # Blitz HTML/CSS 布局 -> DisplayList IR 与 h1~h3 锚点
 │       │   ├── paginate.rs# 行/表格行/图片保护分页与重复 <thead>
 │       │   ├── chrome.rs  # 批量页眉/页脚模板渲染
 │       │   ├── overlay.rs # 水印、公章与 PNG 切片骑缝章绘制
-│       │   └── pdf.rs     # 纯 Krilla 矢量 PDF 后端与嵌套书签大纲写入
+│       │   ├── pdf.rs     # 纯 Krilla 矢量 PDF + SVG + 元数据 + 书签大纲写入
+│       │   └── raster.rs  # 纯 Rust Hayro PNG/JPEG 光栅化
 │       └── pipeline/
 │           ├── mod.rs     # 统一 render_document() 管线
 │           ├── toc.rs     # 双遍 h1~h3 目录生成与当前章节追踪
@@ -106,9 +116,10 @@ crates/
 ├── wkrs-cli/              # 原生 `wkrs` 命令行二进制与 Axum HTTP 服务
 │   └── src/
 │       ├── lib.rs         # CLI crate 导出
-│       ├── main.rs        # tracing 初始化与 CLI/HTTP 运行模式分发
+│       ├── main.rs        # tracing 初始化、stdin/stdout、--watch 与模式分发
 │       ├── cli.rs         # clap 参数定义
 │       ├── fetch.rs       # 纯 Rust (rustls) HTTP/HTTPS 抓取与同源远程资源预加载
+│       ├── cdp.rs         # 可选 --engine cdp 无头 Chrome WebSocket 动态页面水合
 │       └── server.rs      # Axum HTTP 服务（GET /health、POST /render、POST /render-image）
 └── wkrs-wasm/             # 浏览器 WebAssembly cdylib（`render_pdf`）
     └── src/
@@ -138,6 +149,10 @@ make size
 
 # 安装 wkrs 到 Cargo bin 目录
 make install
+
+# 或通过 Docker 一键构建运行（已内置 SIL OFL 1.1 中文字体）
+docker build -t wkrs .
+docker run --rm -p 8080:8080 wkrs
 ```
 
 执行 `make help` 可查看全部命令（`build`、`release`、`demo`、`demo-image`、`demo-receipt`、`stress`、`bench`、`wasm-check`、`wasm-build`、`wasm-demo`、`serve`、`check`、`test`、`fmt`、`lint`、`size`、`install`、`clean`）。
@@ -148,8 +163,9 @@ make install
 | --- | --- |
 | **布局** | CSS Flexbox、CSS Grid（`grid-template-columns`、`gap`）、HTML 表格（列宽、边框、斑马纹、跨页自动重复 `<thead>`） |
 | **视觉样式** | 圆角（`border-radius`，覆盖卡片、徽章、进度条与图片圆角裁剪）、背景填充、分边边框、文字与框体配色 |
-| **图片（`<img>`）与远程资源** | 本地相对/绝对路径 PNG/JPEG、Base64 `data:image/{png,jpeg,jpg};base64,...`、远程 `http(s)://` URL（`INPUT`/封面/页眉页脚/`<link rel="stylesheet">`/`<img>`）与同源凭证隔离、CSS `object-fit`（`fill`/`contain`/`cover`/`none`/`scale-down`）、跨页原子不切断保护 |
-| **分页与组装** | 行级与表格行保护分页、`page-break-before: always` / `break-before: page`、`break-inside: avoid`、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、自定义 `--page-width`/`--page-height` 与 `58mm`/`80mm`/`100x180` 热敏/面单预设、全出血 `--cover` / `--back-cover`、双遍 `--toc`（`--toc-theme word\|modern\|classic\|executive\|minimal`、`--toc-subtitle`、`--toc-header-footer`、`--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`）、真实 `dotted`/`dashed` CSS 虚线/点划线边框、嵌套 `/Outlines` 书签 |
+| **图片（`<img>`）、SVG 与远程资源** | 本地相对/绝对路径 PNG/JPEG/SVG、内联 `<svg>` 与 `data:image/svg+xml` 原生矢量路径（`krilla-svg` + `usvg`）、Base64 PNG/JPEG、远程 `http(s)://` URL 与同源凭证隔离、CSS `object-fit`（`fill`/`contain`/`cover`/`none`/`scale-down`）、跨页原子不切断保护 |
+| **分页与组装** | CSS `@page`（`size`、`margin`、`:first`）、行级与表格行保护分页、`page-break-before: always` / `break-before: page`、`break-inside: avoid`、混排纵向/横向章节（`<section data-orientation="landscape|portrait">`）、自定义 `--page-width`/`--page-height` 与 `58mm`/`80mm`/`100x180` 热敏/面单预设、全出血 `--cover` / `--back-cover`、双遍 `--toc`（`--toc-theme word\|modern\|classic\|executive\|minimal`、`--toc-subtitle`、`--toc-header-footer`、`--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`）、真实 `dotted`/`dashed` CSS 虚线/点划线边框、PDF 元数据（`/Title`、`/Author`、`/Subject`）、嵌套 `/Outlines` 书签 |
+| **开发流与 SPA 混合模式** | `stdin`/`stdout` 管道（`-`）、`--watch` 热重载、多阶段 `Dockerfile`、可选 `--engine cdp`（`--cdp-url`、`--wait-for-selector`、`--wait-ms`）支持 Vue / React / ECharts `<canvas>` 水合 |
 | **企业级印章与水印** | 倾斜平铺文字水印（`--watermark*`）、透明 PNG 红色公章（`--stamp*`）、跨页右边缘对齐**骑缝章**（`--paging-seal*`） |
 | **页眉与页脚** | 批量排版动态 `--header-html` / `--footer-html` 与简写三栏横条（`{{page}}`、`{{total_pages}}`、`{{title}}`、`{{section}}`、`{{date}}`、`[page]`、`[topage]`、`[title]`、`[section]`） |
 | **图片导出** | 纯 Rust PNG/JPEG 光栅化（`--format`、`--dpi`、`--quality`、`--long-image`、`--page`、`POST /render-image`） |
@@ -187,8 +203,8 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `<INPUT>` | — | 输入 HTML 文件路径或 `http(s)://` URL（未指定 `--serve` 时必填） |
-| `<OUTPUT>` | — | 输出 PDF 文件路径（未指定 `--serve` 时必填） |
+| `<INPUT>` | — | 输入 HTML 文件路径、`http(s)://` URL 或 `-`（从 `stdin` 读取；未指定 `--serve` 时必填） |
+| `<OUTPUT>` | — | 输出 PDF/图片文件路径或 `-`（写入 `stdout`；未指定 `--serve` 时必填） |
 | `--cover <HTML_FILE>` | — | 封面 HTML 文件路径（全出血、零边距、无页眉/页脚） |
 | `--back-cover <HTML_FILE>` | — | 封底 HTML 文件路径（追加至正文后，全出血、零边距、无页眉/页脚） |
 | `--toc` | `false` | 从 `h1`–`h3` 自动生成目录页 |
@@ -237,6 +253,14 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--cookie <COOKIE>` | — | 可重复 HTTP Cookie 条目（如 `sid=abc`），仅向同源 URL 发送 |
 | `--http-timeout <SECS>` | `15` | 抓取远程 URL 与资源的超时时间（秒） |
 | `--insecure` | `false` | 允许内网 HTTPS 自签名证书 |
+| `--pdf-title <TEXT>` | HTML `<title>` | PDF 文档元数据 `/Title` |
+| `--pdf-author <TEXT>` | — | PDF 文档元数据 `/Author` |
+| `--pdf-subject <TEXT>` | — | PDF 文档元数据 `/Subject` |
+| `--watch` | `false` | 监听输入及关联模板文件改动并自动重新渲染 |
+| `--engine <MODE>` | `native` | 渲染引擎：`native`（纯 Rust Blitz+Krilla）或 `cdp`（无头 Chrome JS/ECharts 混合水合） |
+| `--cdp-url <WS_URL>` | 自动拉起 | `--engine cdp` 模式下连接的 Chrome DevTools WebSocket/HTTP 地址 |
+| `--wait-for-selector <CSS>` | — | `--engine cdp` 模式下等待指定 CSS 选择器出现后再抓取 DOM |
+| `--wait-ms <MS>` | `500` | `--engine cdp` 模式下页面/选择器就绪后的额外等待毫秒数 |
 | `--serve` | `false` | 以常驻 HTTP 服务模式启动 |
 | `--host <HOST>` | `127.0.0.1` | `--serve` 模式监听地址 |
 | `--port <PORT>` | `8080` | `--serve` 模式监听端口 |
@@ -326,7 +350,7 @@ curl -X POST http://127.0.0.1:8080/render \
   -o out.pdf
 ```
 
-其他可选 JSON 字段：`url`（可替代 `html`）、`headers`、`cookies`、`http_timeout`、`insecure`、`page_width_mm`、`page_height_mm`、`toc_subtitle`、`toc_theme`、`toc_css`、`toc_html`、`toc_header_footer`、`toc_header_html`、`toc_footer_html`、`header_html`、`footer_html`、`header_center`、`header_spacing`、`footer_left`、`footer_center`、`footer_spacing`、`page_offset`、`no_header_on_first_page`、`no_footer_on_first_page`、`watermark`、`watermark_{opacity,angle,size}`、`stamp_{base64,pages,width,right,bottom,opacity,angle}`、`paging_seal_{base64,width,y,opacity}`。边距与间距单位均为毫米。完整参数说明与迁移速查表见 [docs/USAGE_ZH.md](docs/USAGE_ZH.md)。
+其他可选 JSON 字段：`url`（可替代 `html`）、`headers`、`cookies`、`http_timeout`、`insecure`、`pdf_title`、`pdf_author`、`pdf_subject`、`engine`、`cdp_url`、`wait_for_selector`、`wait_ms`、`page_width_mm`、`page_height_mm`、`toc_subtitle`、`toc_theme`、`toc_css`、`toc_html`、`toc_header_footer`、`toc_header_html`、`toc_footer_html`、`header_html`、`footer_html`、`header_center`、`header_spacing`、`footer_left`、`footer_center`、`footer_spacing`、`page_offset`、`no_header_on_first_page`、`no_footer_on_first_page`、`watermark`、`watermark_{opacity,angle,size}`、`stamp_{base64,pages,width,right,bottom,opacity,angle}`、`paging_seal_{base64,width,y,opacity}`。边距与间距单位均为毫米。完整参数说明与迁移速查表见 [docs/USAGE_ZH.md](docs/USAGE_ZH.md)。
 
 ### 导出图片（`POST /render-image`）
 
@@ -345,7 +369,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## 官方 SDK
 
 - **Go SDK（`sdks/go/`）** — 纯标准库（`go 1.22`，`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`），支持 `HTTPClient`（`RenderPDF`、`RenderImage`、`Health`）与 `CLIClient`，详见 [sdks/go/README.md](sdks/go/README.md)。
-- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.4.0`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
+- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.5.0`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
 
 ```go
 // Go（HTTP 模式）
@@ -379,7 +403,8 @@ byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
 - [x] 零依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)）
 - [x] 自定义 `--page-width`/`--page-height` 与热敏小票/电子面单预设（`58mm`、`80mm`、`100x180`，203 DPI `--long-image`）
 - [x] 直接渲染 HTTP/HTTPS URL、同源隔离自定义鉴权头/Cookie 及远程 CSS/图片自动预加载
-- [ ] CSS `@page` 规则及样式表内页面尺寸覆盖
+- [x] CSS `@page` 规则（`size`、`margin`、`:first`）与原生矢量 `<svg>`（`krilla-svg` + `usvg`）
+- [x] `stdin`/`stdout` 管道（`-`）、`--watch` 热重载、PDF 元数据、Docker 镜像及可选 `--engine cdp` 混合 SPA 模式
 
 ## 许可证（License）
 

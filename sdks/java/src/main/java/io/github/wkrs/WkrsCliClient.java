@@ -136,6 +136,10 @@ public final class WkrsCliClient implements WkrsClient {
             addOptionalArg(cmd, "--paging-seal-y", request.getPagingSealY());
             addOptionalArg(cmd, "--paging-seal-opacity", request.getPagingSealOpacity());
 
+            addOptionalArg(cmd, "--pdf-title", request.getPdfTitle());
+            addOptionalArg(cmd, "--pdf-author", request.getPdfAuthor());
+            addOptionalArg(cmd, "--pdf-subject", request.getPdfSubject());
+            addEngineArgs(cmd, request.getEngine(), request.getCdpUrl(), request.getWaitForSelector(), request.getWaitMs());
             addHttpArgs(
                     cmd,
                     request.getHeaders(),
@@ -194,6 +198,7 @@ public final class WkrsCliClient implements WkrsClient {
             }
             addOptionalArg(cmd, "--page", request.getPage());
 
+            addEngineArgs(cmd, request.getEngine(), request.getCdpUrl(), request.getWaitForSelector(), request.getWaitMs());
             addHttpArgs(
                     cmd,
                     request.getHeaders(),
@@ -239,6 +244,19 @@ public final class WkrsCliClient implements WkrsClient {
 
     public String getBinaryPath() {
         return binaryPath;
+    }
+
+    private static void addEngineArgs(
+            List<String> cmd,
+            String engine,
+            String cdpUrl,
+            String waitForSelector,
+            Integer waitMs
+    ) {
+        addOptionalArg(cmd, "--engine", engine);
+        addOptionalArg(cmd, "--cdp-url", cdpUrl);
+        addOptionalArg(cmd, "--wait-for-selector", waitForSelector);
+        addOptionalArg(cmd, "--wait-ms", waitMs);
     }
 
     private static void addHttpArgs(

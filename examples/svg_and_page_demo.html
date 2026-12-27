@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>SVG 矢量与 CSS @page 规则演示</title>
+<style>
+  @page {
+    size: A4 landscape;
+    margin: 14mm 16mm 14mm 16mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    color: #0f172a;
+    background: #ffffff;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 18px;
+    background: #0f172a;
+    color: #ffffff;
+    border-radius: 10px;
+    margin-bottom: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .brand p {
+    margin: 2px 0 0 0;
+    font-size: 11px;
+    color: #cbd5e1;
+  }
+  .badge {
+    font-size: 11px;
+    color: #e2e8f0;
+    background: #1e293b;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid #334155;
+  }
+  .grid {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .card {
+    flex: 1;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px 16px;
+    background: #f8fafc;
+  }
+  .card h2 {
+    margin: 0 0 10px 0;
+    font-size: 14px;
+    color: #1e293b;
+  }
+  .chart-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .meta-row {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    margin-top: 8px;
+    font-size: 11px;
+    color: #475569;
+  }
+  .qr-card {
+    width: 190px;
+    flex-shrink: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px;
+    background: #ffffff;
+    text-align: center;
+  }
+  .qr-card h2 {
+    margin: 0 0 8px 0;
+    font-size: 13px;
+    color: #0f172a;
+  }
+  .qr-note {
+    margin-top: 8px;
+    font-size: 10px;
+    color: #64748b;
+    line-height: 1.4;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+    margin-top: 6px;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 7px 10px;
+    text-align: left;
+  }
+  th {
+    background: #e2e8f0;
+    color: #0f172a;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <svg width="42" height="42" viewBox="0 0 48 48">
+        <rect x="2" y="2" width="44" height="44" rx="10" fill="#4f46e5" />
+        <path d="M12 16 L18 33 L24 21 L30 33 L36 16" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <div>
+        <h1>wkrs v0.5.0 矢量图表与排版规则演示</h1>
+        <p>由 CSS @page { size: A4 landscape; margin: 14mm 16mm; } 自动驱动横向版式与边距</p>
+      </div>
+    </div>
+    <div class="badge">原生 Vector SVG · 零栅格化锯齿</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>月度 PDF 渲染吞吐量（内联矢量 SVG 柱状图）</h2>
+      <div class="chart-wrap">
+        <svg width="440" height="170" viewBox="0 0 440 170">
+          <line x1="36" y1="20" x2="424" y2="20" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="4 3" />
+          <line x1="36" y1="60" x2="424" y2="60" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="4 3" />
+          <line x1="36" y1="100" x2="424" y2="100" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="4 3" />
+          <line x1="36" y1="140" x2="424" y2="140" stroke="#64748b" stroke-width="1.2" />
+
+          <rect x="56" y="96" width="38" height="44" rx="4" fill="#93c5fd" />
+          <rect x="116" y="76" width="38" height="64" rx="4" fill="#60a5fa" />
+          <rect x="176" y="60" width="38" height="80" rx="4" fill="#3b82f6" />
+          <rect x="236" y="42" width="38" height="98" rx="4" fill="#2563eb" />
+          <rect x="296" y="32" width="38" height="108" rx="4" fill="#4f46e5" />
+          <rect x="356" y="18" width="38" height="122" rx="4" fill="#0f766e" />
+
+          <polyline points="75,92 135,72 195,56 255,38 315,28 375,14" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="75" cy="92" r="3.5" fill="#f59e0b" />
+          <circle cx="135" cy="72" r="3.5" fill="#f59e0b" />
+          <circle cx="195" cy="56" r="3.5" fill="#f59e0b" />
+          <circle cx="255" cy="38" r="3.5" fill="#f59e0b" />
+          <circle cx="315" cy="28" r="3.5" fill="#f59e0b" />
+          <circle cx="375" cy="14" r="3.5" fill="#f59e0b" />
+        </svg>
+      </div>
+      <div class="meta-row">
+        <span>Q1 → Q4 趋势（纯矢量路径，无限缩放依然锐利）</span>
+        <span>·</span>
+        <span>krilla-svg 直接写入 PDF Stream</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>渲染耗时分布（SVG data-URI 环形图）</h2>
+      <div class="chart-wrap">
+        <img width="160" height="160" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22160%22%20height%3D%22160%22%20viewBox%3D%220%200%20160%20160%22%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2280%22%20r%3D%2256%22%20fill%3D%22none%22%20stroke%3D%22%23e2e8f0%22%20stroke-width%3D%2222%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2280%22%20r%3D%2256%22%20fill%3D%22none%22%20stroke%3D%22%234f46e5%22%20stroke-width%3D%2222%22%20stroke-dasharray%3D%22210%20352%22%20transform%3D%22rotate(-90%2080%2080)%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2280%22%20r%3D%2256%22%20fill%3D%22none%22%20stroke%3D%22%230f766e%22%20stroke-width%3D%2222%22%20stroke-dasharray%3D%2295%20352%22%20stroke-dashoffset%3D%22-210%22%20transform%3D%22rotate(-90%2080%2080)%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2280%22%20r%3D%2234%22%20fill%3D%22%23ffffff%22%2F%3E%3C%2Fsvg%3E" />
+      </div>
+      <div class="meta-row">
+        <span>布局解析 59%</span>
+        <span>·</span>
+        <span>PDF 编码 27%</span>
+        <span>·</span>
+        <span>字体子集 14%</span>
+      </div>
+    </div>
+
+    <div class="qr-card">
+      <h2>矢量验真码示例</h2>
+      <svg width="128" height="128" viewBox="0 0 21 21">
+        <rect width="21" height="21" fill="#ffffff" />
+        <rect x="0" y="0" width="7" height="7" fill="#0f172a" />
+        <rect x="1" y="1" width="5" height="5" fill="#ffffff" />
+        <rect x="2" y="2" width="3" height="3" fill="#0f172a" />
+        <rect x="14" y="0" width="7" height="7" fill="#0f172a" />
+        <rect x="15" y="1" width="5" height="5" fill="#ffffff" />
+        <rect x="16" y="2" width="3" height="3" fill="#0f172a" />
+        <rect x="0" y="14" width="7" height="7" fill="#0f172a" />
+        <rect x="1" y="15" width="5" height="5" fill="#ffffff" />
+        <rect x="2" y="16" width="3" height="3" fill="#0f172a" />
+        <rect x="9" y="1" width="1" height="2" fill="#0f172a" />
+        <rect x="11" y="2" width="2" height="2" fill="#0f172a" />
+        <rect x="8" y="5" width="3" height="1" fill="#0f172a" />
+        <rect x="2" y="9" width="2" height="2" fill="#0f172a" />
+        <rect x="6" y="8" width="3" height="3" fill="#0f172a" />
+        <rect x="10" y="9" width="2" height="2" fill="#0f172a" />
+        <rect x="14" y="9" width="3" height="1" fill="#0f172a" />
+        <rect x="18" y="9" width="2" height="3" fill="#0f172a" />
+        <rect x="9" y="13" width="2" height="2" fill="#0f172a" />
+        <rect x="13" y="13" width="3" height="3" fill="#0f172a" />
+        <rect x="17" y="14" width="3" height="2" fill="#0f172a" />
+        <rect x="10" y="17" width="3" height="2" fill="#0f172a" />
+        <rect x="15" y="18" width="4" height="2" fill="#0f172a" />
+      </svg>
+      <div class="qr-note">纯 SVG 矩阵渲染<br />任何 DPI 下边缘锐利无模糊</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:22%">v0.5.0 新能力</th>
+        <th style="width:26%">核心实现方式</th>
+        <th style="width:52%">典型业务收益</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>CSS @page 规则</td>
+        <td>原生解析 size / margin / :first</td>
+        <td>HTML 模板自描述横向、纸张尺寸与边距，无需调用方重复传参</td>
+      </tr>
+      <tr>
+        <td>原生矢量 SVG</td>
+        <td>usvg + krilla-svg 路径直绘</td>
+        <td>内联 Logo、二维码、图表及 SVG data-URI 无限缩放清晰且体积更小</td>
+      </tr>
+      <tr>
+        <td>管道 / 热重载 / 元数据</td>
+        <td>stdin/stdout (-) · --watch · /Title /Author</td>
+        <td>无缝对接 Shell 管道、模板开发调试与 PDF 文档属性检索归档</td>
+      </tr>
+      <tr>
+        <td>--engine cdp 混合模式</td>
+        <td>可选无头 Chrome WebSocket + 原生合成</td>
+        <td>Vue / React / ECharts 动态图表先水合，再叠加封面、目录、水印与骑缝章</td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>

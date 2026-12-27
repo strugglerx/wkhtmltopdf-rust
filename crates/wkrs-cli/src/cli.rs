@@ -11,11 +11,11 @@ use wkrs_core::{Orientation, PageSize, TocTheme};
     about = "Pure-Rust HTML/CSS to Vector PDF rendering engine (wkhtmltopdf replacement)"
 )]
 pub struct Cli {
-    /// Input HTML file path or http(s):// URL (required unless --serve is set)
+    /// Input HTML file path, http(s):// URL, or "-" for stdin (required unless --serve is set)
     #[arg(value_name = "INPUT")]
     pub input: Option<String>,
 
-    /// Output PDF/PNG/JPEG file path (required unless --serve is set)
+    /// Output PDF/PNG/JPEG file path, or "-" for stdout (required unless --serve is set)
     #[arg(value_name = "OUTPUT")]
     pub output: Option<PathBuf>,
 
@@ -264,6 +264,38 @@ pub struct Cli {
     #[arg(long = "insecure")]
     pub insecure: bool,
 
+    /// PDF metadata /Title (falls back to HTML <title> when omitted)
+    #[arg(long = "pdf-title", value_name = "TEXT")]
+    pub pdf_title: Option<String>,
+
+    /// PDF metadata /Author
+    #[arg(long = "pdf-author", value_name = "TEXT")]
+    pub pdf_author: Option<String>,
+
+    /// PDF metadata /Subject
+    #[arg(long = "pdf-subject", value_name = "TEXT")]
+    pub pdf_subject: Option<String>,
+
+    /// Watch input HTML (and cover/header/footer files) for changes and re-render automatically
+    #[arg(long = "watch")]
+    pub watch: bool,
+
+    /// Rendering engine mode: native (default pure-Rust Blitz+Krilla) or cdp (hybrid Chrome JS hydration)
+    #[arg(long = "engine", value_enum, default_value_t = CliEngine::Native)]
+    pub engine: CliEngine,
+
+    /// Optional Chrome DevTools Protocol WebSocket or HTTP endpoint URL (used with --engine cdp)
+    #[arg(long = "cdp-url", value_name = "WS_URL")]
+    pub cdp_url: Option<String>,
+
+    /// Wait for a CSS selector to appear before extracting hydrated DOM in --engine cdp mode
+    #[arg(long = "wait-for-selector", value_name = "CSS")]
+    pub wait_for_selector: Option<String>,
+
+    /// Additional wait delay in milliseconds after load/selector ready in --engine cdp mode
+    #[arg(long = "wait-ms", default_value_t = 500, value_name = "MS")]
+    pub wait_ms: u64,
+
     /// Run as a persistent HTTP rendering server instead of one-shot CLI conversion
     #[arg(long)]
     pub serve: bool,
@@ -275,6 +307,12 @@ pub struct Cli {
     /// Bind TCP port when running with --serve
     #[arg(long, default_value_t = 8080)]
     pub port: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CliEngine {
+    Native,
+    Cdp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

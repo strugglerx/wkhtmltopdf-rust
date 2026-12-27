@@ -2,6 +2,19 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.5.0] - 2026-12-27
+
+### Added
+- **CSS `@page` Rules (`crates/wkrs-core/src/engine/css_page.rs`)**: Native parsing of `@page { size: ...; margin: ...; }` (named presets `A4`/`A3`/`A5`/`Letter`/`Legal`/`58mm`/`80mm`/`100x180`, `portrait`/`landscape`, explicit `<w> <h>` in `mm`/`cm`/`in`/`pt`/`px`, and 1–4 value margin shorthand) plus `@page :first` margin override and chrome suppression. Explicit CLI/JSON flags retain precedence.
+- **Native Vector `<svg>` & `<img src="...svg">` (`crates/wkrs-core/src/engine/svg.rs`)**: Powered by `krilla-svg` + `usvg` (WASM-compatible), rendering inline `<svg>...</svg>`, local/remote `.svg` files, and `data:image/svg+xml` URIs directly as crisp PDF vector paths (zero rasterization blur, atomic across page breaks).
+- **`stdin`/`stdout` (`-`), `--watch` Hot Reload & PDF Metadata**:
+  - Pipe HTML from `stdin` (`wkrs - out.pdf`) and write binary PDF/image bytes to `stdout` (`wkrs in.html -`, logs routed cleanly to `stderr`).
+  - Live template development via `--watch` (500ms mtime polling across input, cover, back-cover, header/footer, TOC, and seal files).
+  - PDF document metadata via `--pdf-title`, `--pdf-author`, `--pdf-subject` (CLI, HTTP JSON `pdf_title`/`pdf_author`/`pdf_subject`, WASM, Go & Java SDKs) wired to `/Title`, `/Author`, `/Subject`.
+- **Optional `--engine cdp` Hybrid Mode (`crates/wkrs-cli/src/cdp.rs`)**: Keep zero-browser `native` mode as default, or opt into `--engine cdp` (`--cdp-url`, `--wait-for-selector`, `--wait-ms`) to hydrate dynamic Vue / React / ECharts SPAs (converting `<canvas>` charts into embedded PNGs) and pipe the rendered DOM directly into `wkrs-core` for full `--cover`, `--toc`, `--watermark`, `--stamp`, and `--paging-seal` support.
+- **Production Multi-Stage `Dockerfile`**: Minimal `debian:bookworm-slim` runtime image (`ca-certificates`, non-root `wkrs` user, bundled SIL OFL 1.1 CJK font pre-configured via `--font-dir /usr/share/fonts/noto`) exposing `8080`.
+- **Vector SVG + `@page` Showcase**: Added `examples/svg_and_page_demo.html` and `docs/assets/preview_svg_page.jpg`, and bumped workspace crates and Java SDK (`sdks/java/`) to `0.5.0`.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

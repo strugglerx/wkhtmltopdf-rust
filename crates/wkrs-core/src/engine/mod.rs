@@ -1,4 +1,5 @@
 pub mod chrome;
+pub mod css_page;
 pub mod fonts;
 pub mod images;
 pub mod layout;
@@ -7,6 +8,7 @@ pub mod paginate;
 pub mod pdf;
 #[cfg(feature = "raster")]
 pub mod raster;
+pub mod svg;
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -18,7 +20,7 @@ use anyhow::Result;
 pub use crate::engine::images::{ImageFit, ImageFormat};
 pub use crate::engine::overlay::{PagingSealConfig, StampConfig, StampPageSpec, WatermarkConfig};
 use crate::pipeline::toc::HeadingEntry;
-pub use crate::types::{Orientation, PageSize, mm_to_pt};
+pub use crate::types::{Orientation, PageSize, PdfMetadata, mm_to_pt};
 
 /// Page margins in PDF points (1 pt = 1/72 inch).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,6 +74,8 @@ pub struct RenderOptions {
     pub preloaded_images: Arc<HashMap<String, Vec<u8>>>,
     /// Optional explicit page height override in PDF points (used for continuous `--long-image` mode).
     pub custom_page_height_pt: Option<f32>,
+    /// Optional PDF metadata (`/Title`, `/Author`, `/Subject`).
+    pub metadata: PdfMetadata,
 }
 
 impl Default for RenderOptions {
@@ -85,6 +89,7 @@ impl Default for RenderOptions {
             custom_fonts: Vec::new(),
             preloaded_images: Arc::new(HashMap::new()),
             custom_page_height_pt: None,
+            metadata: PdfMetadata::default(),
         }
     }
 }
@@ -208,6 +213,17 @@ pub enum DisplayItem {
         radii: [f32; 4],
         data: Arc<Vec<u8>>,
         format: ImageFormat,
+        intrinsic_size: (u32, u32),
+        object_fit: ImageFit,
+    },
+    Svg {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        /// `[top_left, top_right, bottom_right, bottom_left]` corner radii in PDF points.
+        radii: [f32; 4],
+        tree: Arc<usvg::Tree>,
         intrinsic_size: (u32, u32),
         object_fit: ImageFit,
     },

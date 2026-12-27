@@ -79,14 +79,18 @@ func main() {
 	}
 	_ = os.WriteFile("snapshot.png", png, 0o644)
 
-	// Render an authenticated HTTP/HTTPS URL directly (headers/cookies stay same-origin only)
+	// Render an authenticated HTTP/HTTPS URL directly (headers/cookies stay same-origin only;
+	// set Engine: "cdp" + WaitForSelector for dynamic Vue/React/ECharts pages)
 	urlPDF, err := client.RenderPDF(ctx, wkrs.RenderOptions{
-		URL:         "https://intranet.corp.local/reports/q4",
-		Headers:     map[string]string{"Authorization": "Bearer secret"},
-		Cookies:     []string{"sid=abc123"},
-		HTTPTimeout: wkrs.Int(20),
-		Insecure:    wkrs.Bool(true),
-		TOC:         true,
+		URL:             "https://intranet.corp.local/reports/q4",
+		Headers:         map[string]string{"Authorization": "Bearer secret"},
+		Cookies:         []string{"sid=abc123"},
+		HTTPTimeout:     wkrs.Int(20),
+		Insecure:        wkrs.Bool(true),
+		PDFTitle:        "Q4 Executive Report",
+		PDFAuthor:       "Platform Team",
+		Engine:          "native", // or "cdp" with WaitForSelector / WaitMs
+		TOC:             true,
 	})
 	if err != nil {
 		log.Fatal(err)

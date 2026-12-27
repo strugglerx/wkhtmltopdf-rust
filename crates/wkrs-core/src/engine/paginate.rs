@@ -127,7 +127,7 @@ pub fn compute_page_slices(
                 {
                     adjusted_end = adjusted_end.min(*line_top);
                 }
-                DisplayItem::Image { y, h, .. }
+                DisplayItem::Image { y, h, .. } | DisplayItem::Svg { y, h, .. }
                     if *h <= safe_page_h * 0.85
                         && *y < adjusted_end
                         && *y + *h > adjusted_end

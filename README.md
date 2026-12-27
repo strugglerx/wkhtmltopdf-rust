@@ -46,6 +46,12 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
       <sub><b>80mm POS Thermal Receipt</b><br/><code>--page-size 80mm --long-image --dpi 203</code> · auto-trimmed roll</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="3" width="100%">
+      <img src="docs/assets/preview_svg_page.jpg" alt="CSS @page Landscape and Native Vector SVG Charts" width="82%" /><br/>
+      <sub><b>CSS <code>@page</code> Landscape + Native Vector <code>&lt;svg&gt;</code></b><br/><code>krilla-svg</code> + <code>usvg</code> inline bar/donut charts &amp; QR matrix — zero raster blur</sub>
+    </td>
+  </tr>
 </table>
 
 ## Why `wkrs`?
@@ -73,7 +79,8 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
 - **Zero headless browser**: Compiles to a single standalone native binary (`wkrs`, **~15 MB** stripped LTO with full PDF + PNG/JPEG rasterizer; `15.4 MiB` at v0.1.0, trimmed to `14.4 MiB` in v0.2.x) with fast cold starts and low memory usage.
 - **Image export (`wkhtmltoimage` replacement)**: Pure-Rust PNG & JPEG rasterization (`hayro` + `jpeg-encoder`) supporting `--dpi`, `--quality`, continuous `--long-image`, single `--page`, and `POST /render-image`.
 - **Official Go & Java SDKs**: Zero-dependency stdlib Go SDK ([`sdks/go/`](sdks/go/README.md)) and zero-runtime-dep Java 11+ SDK ([`sdks/java/`](sdks/java/README.md)) covering both HTTP and CLI modes.
-- **Modern CSS layout via Blitz**: Parses HTML/CSS with [`blitz-html`](https://crates.io/crates/blitz-html) and [`blitz-dom`](https://crates.io/crates/blitz-dom) (powered by `stylo`, `taffy`, and `parley`) for Flexbox, Grid, rounded corners (`border-radius`), forced page breaks (`page-break-before: always` / `break-before: page`), `break-inside: avoid`, and automatic repeating `<thead>` across pages.
+- **Modern CSS layout via Blitz**: Parses HTML/CSS with [`blitz-html`](https://crates.io/crates/blitz-html) and [`blitz-dom`](https://crates.io/crates/blitz-dom) (powered by `stylo`, `taffy`, and `parley`) for Flexbox, Grid, CSS `@page` (`size`, `margin`, `:first`), native vector `<svg>` (`krilla-svg` + `usvg`), rounded corners (`border-radius`), forced page breaks (`page-break-before: always` / `break-before: page`), `break-inside: avoid`, and automatic repeating `<thead>` across pages.
+- **Developer & SPA workflows**: Supports Unix `stdin`/`stdout` pipes (`wkrs - -`), `--watch` live reload, PDF metadata (`--pdf-title`/`--pdf-author`/`--pdf-subject`), a production multi-stage `Dockerfile`, and optional `--engine cdp` hybrid mode for dynamic Vue / React / ECharts pages.
 - **Vector PDF & CJK subsetting via Krilla**: Emits crisp, selectable vector PDFs using [`krilla`](https://crates.io/crates/krilla) with shared single-pass font subsetting (including TTF/OTF/TTC collections for CJK text) and real nested PDF outline bookmarks.
 - **Native multi-document report pipeline**: Combines a full-bleed `--cover`, two-pass `--toc` (5 built-in themes: `word` default, `modern`, `classic`, `executive`, `minimal`, plus `--toc-subtitle`, `--toc-header-footer`, `--toc-depth`, `--toc-css`, `--toc-html`), dynamic running headers/footers, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), body content, and full-bleed `--back-cover` into one PDF document.
 - **Enterprise overlays & seals**: Built-in diagonal tiled text watermarks (`--watermark`), transparent PNG official stamps (`--stamp` with `--stamp-pages last|first|all|1,3-5`), and cross-page paging seals / 骑缝章 (`--paging-seal` sliced flush along the right edge of body pages).
@@ -92,13 +99,16 @@ crates/
 │       ├── types.rs       # PageSize, Orientation, Margins, RenderOptions, IR
 │       ├── engine/
 │       │   ├── mod.rs     # Public engine façade
+│       │   ├── css_page.rs# CSS @page { size; margin; } & @page :first parser
 │       │   ├── fonts.rs   # SharedFontState, system/--font-dir & in-memory fonts
 │       │   ├── images.rs  # PNG/JPEG header sizing, Base64, object-fit rect math
+│       │   ├── svg.rs     # Inline <svg> & data:image/svg+xml vector parser (usvg)
 │       │   ├── layout.rs  # Blitz HTML/CSS layout -> DisplayList IR & h1~h3 anchors
 │       │   ├── paginate.rs# Line/row/image-safe pagination & repeating <thead>
 │       │   ├── chrome.rs  # Batched running header/footer templating
 │       │   ├── overlay.rs # Watermark, official stamp & PNG-sliced paging seal (骑缝章)
-│       │   └── pdf.rs     # Pure Krilla vector PDF backend + nested PDF Outline writer
+│       │   ├── pdf.rs     # Pure Krilla vector PDF + SVG + metadata + /Outlines writer
+│       │   └── raster.rs  # Pure-Rust Hayro PNG/JPEG rasterizer
 │       └── pipeline/
 │           ├── mod.rs     # Unified render_document() pipeline
 │           ├── toc.rs     # Two-pass h1~h3 TOC builder & active section tracker
@@ -106,9 +116,10 @@ crates/
 ├── wkrs-cli/              # Native `wkrs` binary + Axum HTTP server
 │   └── src/
 │       ├── lib.rs         # CLI crate exports
-│       ├── main.rs        # Thin tracing init & CLI/HTTP dispatch
+│       ├── main.rs        # Thin tracing init, stdin/stdout, --watch & mode dispatch
 │       ├── cli.rs         # clap CLI arguments
 │       ├── fetch.rs       # Pure-Rust rustls HTTP/HTTPS fetcher & same-origin asset hydration
+│       ├── cdp.rs         # Optional --engine cdp Chrome WebSocket SPA/canvas hydrator
 │       └── server.rs      # Axum HTTP server (GET /health, POST /render, POST /render-image)
 └── wkrs-wasm/             # Browser WebAssembly cdylib (`render_pdf`)
     └── src/
@@ -138,6 +149,10 @@ make size
 
 # Install wkrs into your Cargo bin directory
 make install
+
+# Or build & run via Docker (includes built-in SIL OFL 1.1 CJK font)
+docker build -t wkrs .
+docker run --rm -p 8080:8080 wkrs
 ```
 
 Run `make help` to list all available targets (`build`, `release`, `demo`, `demo-image`, `demo-receipt`, `stress`, `bench`, `wasm-check`, `wasm-build`, `wasm-demo`, `serve`, `check`, `test`, `fmt`, `lint`, `size`, `install`, `clean`).
@@ -148,8 +163,9 @@ Run `make help` to list all available targets (`build`, `release`, `demo`, `demo
 | --- | --- |
 | **Layout** | CSS Flexbox, CSS Grid (`grid-template-columns`, `gap`), HTML Tables (column widths, borders, zebra striping, automatic repeating `<thead>` across pages) |
 | **Visuals** | Rounded corners (`border-radius` on cards, badges, progress bars, image clip paths), background fills, per-side borders, box/text colors |
-| **Images (`<img>`) & Remote Assets** | Local relative/absolute PNG & JPEG, Base64 `data:image/{png,jpeg,jpg};base64,...`, remote `http(s)://` URLs (`INPUT`, covers, chrome, `<link rel="stylesheet">`, `<img>`) with same-origin auth isolation, CSS `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), atomic unbreakable image pagination |
-| **Pagination & Assembly** | Line-safe & row-safe slicing, `page-break-before: always` / `break-before: page`, `break-inside: avoid`, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), custom `--page-width`/`--page-height` & `58mm`/`80mm`/`100x180` thermal presets, full-bleed `--cover` & `--back-cover`, two-pass `--toc` (`--toc-theme word\|modern\|classic\|executive\|minimal`, `--toc-subtitle`, `--toc-header-footer`, `--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`), real `dotted`/`dashed` CSS borders, nested `/Outlines` PDF bookmarks |
+| **Images (`<img>`), SVG & Remote Assets** | Local relative/absolute PNG/JPEG/SVG, inline `<svg>` & `data:image/svg+xml` vector paths (`krilla-svg` + `usvg`), Base64 PNG/JPEG, remote `http(s)://` URLs with same-origin auth isolation, CSS `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), atomic unbreakable image/SVG pagination |
+| **Pagination & Assembly** | CSS `@page` (`size`, `margin`, `:first`), line-safe & row-safe slicing, `page-break-before: always` / `break-before: page`, `break-inside: avoid`, mixed Portrait/Landscape sections (`<section data-orientation="landscape|portrait">`), custom `--page-width`/`--page-height` & `58mm`/`80mm`/`100x180` thermal presets, full-bleed `--cover` & `--back-cover`, two-pass `--toc` (`--toc-theme word\|modern\|classic\|executive\|minimal`, `--toc-subtitle`, `--toc-header-footer`, `--toc-title`/`--toc-depth`/`--toc-css`/`--toc-html`), real `dotted`/`dashed` CSS borders, PDF metadata (`/Title`, `/Author`, `/Subject`), nested `/Outlines` PDF bookmarks |
+| **Developer & SPA Hybrid** | `stdin`/`stdout` pipes (`-`), `--watch` hot reload, multi-stage `Dockerfile`, optional `--engine cdp` (`--cdp-url`, `--wait-for-selector`, `--wait-ms`) for Vue / React / ECharts `<canvas>` hydration |
 | **Enterprise Overlays** | Tiled diagonal text watermarks (`--watermark*`), transparent PNG official red stamps (`--stamp*`), cross-page paging seals / 骑缝章 (`--paging-seal*`) |
 | **Headers & Footers** | Batched dynamic `--header-html`/`--footer-html` & shorthand 3-column bars (`{{page}}`, `{{total_pages}}`, `{{title}}`, `{{section}}`, `{{date}}`, `[page]`, `[topage]`, `[title]`, `[section]`) |
 | **Image Export** | Pure-Rust PNG/JPEG rasterization (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`) |
@@ -187,8 +203,8 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `<INPUT>` | — | Input HTML file path or `http(s)://` URL (required unless `--serve` is set) |
-| `<OUTPUT>` | — | Output PDF file path (required unless `--serve` is set) |
+| `<INPUT>` | — | Input HTML file path, `http(s)://` URL, or `-` for `stdin` (required unless `--serve` is set) |
+| `<OUTPUT>` | — | Output PDF/image file path or `-` for `stdout` (required unless `--serve` is set) |
 | `--cover <HTML_FILE>` | — | Full-bleed cover HTML file prepended before body (zero margins, no header/footer) |
 | `--back-cover <HTML_FILE>` | — | Full-bleed back cover HTML file appended after body (zero margins, no header/footer) |
 | `--toc` | `false` | Generate an automatic Table of Contents from `h1`–`h3` headings |
@@ -237,6 +253,14 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--cookie <COOKIE>` | — | Repeatable HTTP cookie entry (e.g. `sid=abc`), sent only to same-origin URLs |
 | `--http-timeout <SECS>` | `15` | Timeout in seconds for outbound HTTP/HTTPS fetches |
 | `--insecure` | `false` | Allow self-signed TLS certificates for internal/intranet HTTPS URLs |
+| `--pdf-title <TEXT>` | HTML `<title>` | PDF metadata `/Title` |
+| `--pdf-author <TEXT>` | — | PDF metadata `/Author` |
+| `--pdf-subject <TEXT>` | — | PDF metadata `/Subject` |
+| `--watch` | `false` | Watch input & auxiliary files and re-render automatically on change |
+| `--engine <MODE>` | `native` | Engine mode: `native` (pure-Rust Blitz+Krilla) or `cdp` (hybrid Chrome JS/ECharts hydration) |
+| `--cdp-url <WS_URL>` | auto-launch | Chrome DevTools WebSocket/HTTP endpoint for `--engine cdp` |
+| `--wait-for-selector <CSS>` | — | Wait for a CSS selector before extracting DOM in `--engine cdp` mode |
+| `--wait-ms <MS>` | `500` | Extra wait delay in milliseconds in `--engine cdp` mode |
 | `--serve` | `false` | Run as a persistent HTTP rendering server |
 | `--host <HOST>` | `127.0.0.1` | Bind host address for `--serve` |
 | `--port <PORT>` | `8080` | Bind TCP port for `--serve` |
@@ -326,7 +350,7 @@ curl -X POST http://127.0.0.1:8080/render \
   -o out.pdf
 ```
 
-Additional supported JSON fields: `url` (alternative to `html`), `headers`, `cookies`, `http_timeout`, `insecure`, `page_width_mm`, `page_height_mm`, `toc_subtitle`, `toc_theme`, `toc_css`, `toc_html`, `toc_header_footer`, `toc_header_html`, `toc_footer_html`, `header_html`, `footer_html`, `header_center`, `header_spacing`, `footer_left`, `footer_center`, `footer_spacing`, `page_offset`, `no_header_on_first_page`, `no_footer_on_first_page`, `watermark`, `watermark_{opacity,angle,size}`, `stamp_{base64,pages,width,right,bottom,opacity,angle}`, and `paging_seal_{base64,width,y,opacity}`. Margin and spacing fields are in millimeters. See [docs/USAGE.md](docs/USAGE.md) for the complete schema and migration guide.
+Additional supported JSON fields: `url` (alternative to `html`), `headers`, `cookies`, `http_timeout`, `insecure`, `pdf_title`, `pdf_author`, `pdf_subject`, `engine`, `cdp_url`, `wait_for_selector`, `wait_ms`, `page_width_mm`, `page_height_mm`, `toc_subtitle`, `toc_theme`, `toc_css`, `toc_html`, `toc_header_footer`, `toc_header_html`, `toc_footer_html`, `header_html`, `footer_html`, `header_center`, `header_spacing`, `footer_left`, `footer_center`, `footer_spacing`, `page_offset`, `no_header_on_first_page`, `no_footer_on_first_page`, `watermark`, `watermark_{opacity,angle,size}`, `stamp_{base64,pages,width,right,bottom,opacity,angle}`, and `paging_seal_{base64,width,y,opacity}`. Margin and spacing fields are in millimeters. See [docs/USAGE.md](docs/USAGE.md) for the complete schema and migration guide.
 
 ### Export Image (`POST /render-image`)
 
@@ -345,7 +369,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## Official SDKs
 
 - **Go SDK (`sdks/go/`)** — pure stdlib (`go 1.22`, `github.com/strugglerx/wkhtmltopdf-rust/sdks/go`), supports `HTTPClient` (`RenderPDF`, `RenderImage`, `Health`) and `CLIClient`. See [sdks/go/README.md](sdks/go/README.md).
-- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.4.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
+- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.5.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
 
 ```go
 // Go (HTTP)
@@ -379,7 +403,8 @@ byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
 - [x] Zero-dep Go SDK ([`sdks/go/`](sdks/go/README.md)) & Java 11+ SDK ([`sdks/java/`](sdks/java/README.md))
 - [x] Custom `--page-width`/`--page-height` & thermal receipt/label presets (`58mm`, `80mm`, `100x180`, 203 DPI `--long-image`)
 - [x] Direct HTTP/HTTPS URL input, custom auth headers/cookies with same-origin isolation & remote CSS/image hydration
-- [ ] CSS `@page` rules and custom page-size overrides inside stylesheets
+- [x] CSS `@page` rules (`size`, `margin`, `:first`) & native vector `<svg>` (`krilla-svg` + `usvg`)
+- [x] `stdin`/`stdout` pipes (`-`), `--watch` hot reload, PDF metadata, Docker image & optional `--engine cdp` hybrid SPA mode
 
 ## License
 

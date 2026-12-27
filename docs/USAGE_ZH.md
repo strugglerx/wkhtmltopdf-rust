@@ -62,8 +62,8 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `<INPUT>` | — | 正文输入 HTML 文件路径或 `http(s)://` URL（未指定 `--serve` 时必填） |
-| `<OUTPUT>` | — | 输出 PDF 文件路径（未指定 `--serve` 时必填，会自动创建父目录） |
+| `<INPUT>` | — | 正文输入 HTML 文件路径、`http(s)://` URL 或 `-`（从 `stdin` 读取；未指定 `--serve` 时必填） |
+| `<OUTPUT>` | — | 输出 PDF/图片文件路径或 `-`（向 `stdout` 输出二进制字节；未指定 `--serve` 时必填，会自动创建父目录） |
 
 ### 多文档组装（封面 / 封底 / 目录）
 
@@ -154,6 +154,19 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--cookie <COOKIE>` | — | 自定义 HTTP `Cookie` 条目（可重复，如 `sid=abc`），**仅**发送到同源 URL |
 | `--http-timeout <SECS>` | `15` | 抓取远程 URL 与子资源的超时时间（秒） |
 | `--insecure` | `false` | 允许内网 HTTPS 自签名证书 |
+
+### PDF 元数据、热重载与混合 CDP 引擎
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--pdf-title <TEXT>` | HTML `<title>` | PDF 文档元数据 `/Title` |
+| `--pdf-author <TEXT>` | — | PDF 文档元数据 `/Author` |
+| `--pdf-subject <TEXT>` | — | PDF 文档元数据 `/Subject` |
+| `--watch` | `false` | 每 500ms 轮询输入及关联模板文件改动并自动重新渲染 |
+| `--engine <MODE>` | `native` | 渲染引擎：`native`（默认纯 Rust Blitz+Krilla）或 `cdp`（无头 Chrome JS/ECharts 混合水合） |
+| `--cdp-url <WS_URL>` | 自动拉起 | `--engine cdp` 模式下连接的 Chrome DevTools WebSocket 或 HTTP 地址 |
+| `--wait-for-selector <CSS>` | — | `--engine cdp` 模式下等待 CSS 选择器出现后再抓取 DOM |
+| `--wait-ms <MS>` | `500` | `--engine cdp` 模式下页面/选择器就绪后的额外等待毫秒数 |
 
 ### HTTP 服务
 
@@ -452,6 +465,46 @@ wkrs \
 - **自动远程资源水合**：自动抓取外部 `<link rel="stylesheet">` 并内联为 `<style>`，同时预抓取正文、封面、页眉与页脚中的远程 `<img src="...">`（按 URL 自动去重）。
 - **严格同源凭证隔离**：重定向按跳手动校验（最多 10 跳），仅当目标与页面同源（`scheme + host + port`）时才附加自定义 `headers`/`cookies`，绝不将鉴权 Token 泄露给第三方 CDN 或跨源跳转目标。
 
+### CSS `@page` 规则与原生矢量 `<svg>`
+
+- **`@page` 样式规则**：可直接在 HTML `<style>` 中声明纸张尺寸、方向与页边距（显式传入 CLI/JSON 参数时优先生效）：
+  ```css
+  @page { size: A4 landscape; margin: 14mm 16mm; }
+  @page :first { margin: 0; }
+  ```
+  支持命名预设（`A4`、`A3`、`A5`、`Letter`、`Legal`、`58mm`、`80mm`、`100x180`）、`portrait`/`landscape`、`mm`/`cm`/`in`/`pt`/`px` 显式宽高及 1–4 值边距简写。
+- **原生矢量 `<svg>`**：内联 `<svg>...</svg>`、`<img src="logo.svg">` 与 `data:image/svg+xml` 均通过 `krilla-svg` + `usvg` 直绘为 PDF 矢量路径（无限缩放锐利无锯齿，跨页原子保护）。示例见 [`examples/svg_and_page_demo.html`](../examples/svg_and_page_demo.html)。
+
+### `stdin`/`stdout` 管道（`-`）、`--watch` 与 `--engine cdp` 混合模式
+
+```bash
+# Unix 管道：从 stdin 读入 HTML -> 向 stdout 输出纯净 PDF 二进制（日志统一走 stderr）
+echo '<h1>管道输出 PDF</h1><p>纯 Rust 渲染</p>' | wkrs - - > piped.pdf
+
+# 模板热重载开发（自动监听正文、封面、页眉页脚、目录与印章文件变更）
+wkrs --watch --cover examples/cover.html --toc examples/demo.html examples/demo.pdf
+
+# 面向 Vue / React / ECharts 动态页面的混合 CDP 模式（自动转换 <canvas> 后无缝叠加封面/目录/水印/公章）
+wkrs \
+  --engine cdp \
+  --wait-for-selector ".echarts-ready" \
+  --wait-ms 800 \
+  --toc --watermark "内部评审" \
+  https://app.internal/dashboard dashboard.pdf
+```
+
+使用 `--engine cdp` 且未指定 `--cdp-url` 时，`wkrs` 会自动拉起临时无头 Chrome/Chromium（退出时按子进程 PID 精确清理），等待 `--wait-for-selector` + `--wait-ms` 并将 `<canvas>` 图表转为内联 PNG，随后将水合后的完整 DOM 送入 `wkrs-core`，完整保留 `--cover`、`--toc`、`--watermark`、`--stamp` 与 `--paging-seal` 能力。
+
+### Docker 容器部署
+
+```bash
+# 构建精简多阶段镜像（debian:bookworm-slim + 内置 SIL OFL 1.1 中文字体）
+docker build -t wkrs .
+
+# 启动 8080 端口 HTTP 渲染服务（非 root 运行，已预配置 --font-dir）
+docker run --rm -p 8080:8080 wkrs
+```
+
 ### 浏览器 / WebAssembly（`crates/wkrs-wasm`）
 
 `wkrs-core` 可在无系统字体依赖下直接编译至浏览器 WebAssembly（WASM）。零 CDN 浏览器 Web Worker 示例见 [`examples/wasm-demo/README.md`](../examples/wasm-demo/README.md)：
@@ -519,7 +572,7 @@ curl http://127.0.0.1:8080/health
 
 ### `POST /render-image`
 
-直接将 HTML/CSS 导出为 PNG 或 JPEG（`200 OK`，`Content-Type: image/png` 或 `image/jpeg`）。支持原始 `text/html`（默认 144 DPI PNG）或 `application/json`（字段：`html` 或 `url`、`headers`、`cookies`、`http_timeout`、`insecure`、`format` `"png"|"jpeg"`、`dpi`、`quality` `1..=100`、`long_image`、`page`、`page_size` 含 `"58mm"`/`"80mm"`/`"100x180"`、`page_width_mm`、`page_height_mm`、`orientation`、`margin_{top,right,bottom,left}`）。
+直接将 HTML/CSS 导出为 PNG 或 JPEG（`200 OK`，`Content-Type: image/png` 或 `image/jpeg`）。支持原始 `text/html`（默认 144 DPI PNG）或 `application/json`（字段：`html` 或 `url`、`headers`、`cookies`、`http_timeout`、`insecure`、`engine`、`cdp_url`、`wait_for_selector`、`wait_ms`、`format` `"png"|"jpeg"`、`dpi`、`quality` `1..=100`、`long_image`、`page`、`page_size` 含 `"58mm"`/`"80mm"`/`"100x180"`、`page_width_mm`、`page_height_mm`、`orientation`、`margin_{top,right,bottom,left}`）。
 
 ```bash
 curl -X POST http://127.0.0.1:8080/render-image \
@@ -531,7 +584,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### 官方 SDK
 
 - **Go SDK**：[`sdks/go/`](../sdks/go/README.md)（`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`，Go 1.22+，纯标准库）
-- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.4.0`，零运行时依赖）
+- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.5.0`，零运行时依赖）
 
 #### 模式一：原始 HTML（`Content-Type: text/html`，默认）
 
@@ -554,6 +607,13 @@ curl -X POST http://127.0.0.1:8080/render \
 | `cookies` | `string[]` | `null` | 自定义 HTTP Cookie 列表，仅发送到同源 URL |
 | `http_timeout` | `u64`（秒） | `15` | 抓取远程 URL 与资源的超时时间 |
 | `insecure` | `bool` | `false` | 是否允许内网 HTTPS 自签名证书 |
+| `pdf_title` | `string` | HTML `<title>` | PDF 文档元数据 `/Title` |
+| `pdf_author` | `string` | `null` | PDF 文档元数据 `/Author` |
+| `pdf_subject` | `string` | `null` | PDF 文档元数据 `/Subject` |
+| `engine` | `string` | `"native"` | `"native"`（纯 Rust）或 `"cdp"`（无头 Chrome JS 混合水合） |
+| `cdp_url` | `string` | `null` | `engine: "cdp"` 模式下的 Chrome DevTools 地址 |
+| `wait_for_selector` | `string` | `null` | `engine: "cdp"` 模式下等待的 CSS 选择器 |
+| `wait_ms` | `u64`（ms） | `500` | `engine: "cdp"` 模式下的额外等待毫秒数 |
 | `cover_html` | `string` | `null` | 全出血封面 HTML |
 | `back_cover_html` | `string` | `null` | 全出血封底 HTML |
 | `toc` | `bool` | `false` | 是否启用自动目录 |

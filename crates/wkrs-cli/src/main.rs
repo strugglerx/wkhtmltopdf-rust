@@ -1,27 +1,33 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
-use tracing::info;
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 use url::Url;
 
-use wkrs_cli::cli::{Cli, CliOutputFormat};
+use wkrs_cli::cdp::{CdpOptions, render_via_cdp};
+use wkrs_cli::cli::{Cli, CliEngine, CliOutputFormat};
 use wkrs_cli::fetch::{HttpClientOptions, HttpFetcher, is_http_url, parse_header_kv};
 use wkrs_cli::server;
 use wkrs_core::engine::chrome::ChromeConfig;
 use wkrs_core::engine::raster::{OutputImageFormat, RasterOptions, rasterize_pdf_pages};
 use wkrs_core::engine::{
-    Margins, PagingSealConfig, RenderOptions, StampConfig, StampPageSpec, WatermarkConfig, mm_to_pt,
+    Margins, PagingSealConfig, PdfMetadata, RenderOptions, StampConfig, StampPageSpec,
+    WatermarkConfig, mm_to_pt,
 };
 use wkrs_core::pipeline::{DocumentPipelineRequest, render_document, render_long_image_pdf};
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Route logs to stderr so `wkrs input.html -` produces pure binary output on stdout.
     tracing_subscriber::fmt()
+        .with_writer(io::stderr)
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
@@ -34,7 +40,7 @@ async fn main() -> Result<()> {
     let page_size =
         wkrs_core::PageSize::from(cli.page_size).resolve_custom(cli.page_width, cli.page_height);
 
-    let mut options = RenderOptions {
+    let default_options = RenderOptions {
         page_size,
         orientation: cli.orientation.into(),
         margins: Margins::from_mm(
@@ -48,46 +54,154 @@ async fn main() -> Result<()> {
         custom_fonts: Vec::new(),
         preloaded_images: Arc::new(HashMap::new()),
         custom_page_height_pt: None,
+        metadata: PdfMetadata {
+            title: cli.pdf_title.clone(),
+            author: cli.pdf_author.clone(),
+            subject: cli.pdf_subject.clone(),
+        },
     };
 
     if cli.serve {
-        return server::run_server(&cli.host, cli.port, options).await;
+        return server::run_server(&cli.host, cli.port, default_options).await;
     }
 
-    let input_src = match cli.input.as_deref() {
-        Some(p) => p,
-        None => bail!("missing INPUT HTML path or URL (or pass --serve to start HTTP mode)"),
-    };
-    let output_path = match &cli.output {
-        Some(p) => p,
-        None => bail!("missing OUTPUT path (or pass --serve to start HTTP mode)"),
-    };
+    let input_src = cli
+        .input
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("missing INPUT HTML path, URL, or '-' (or pass --serve)"))?;
+    let output_path = cli
+        .output
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("missing OUTPUT path or '-' (or pass --serve)"))?;
 
+    if cli.watch {
+        if input_src == "-" || is_http_url(&input_src) {
+            bail!("--watch requires a local HTML file path (not stdin '-' or an HTTP URL)");
+        }
+        if output_path == Path::new("-") {
+            bail!("--watch cannot stream to stdout '-'");
+        }
+        return watch_and_render(&cli, &default_options, &input_src, &output_path).await;
+    }
+
+    render_once(&cli, &default_options, &input_src, &output_path).await
+}
+
+async fn watch_and_render(
+    cli: &Cli,
+    default_options: &RenderOptions,
+    input_src: &str,
+    output_path: &Path,
+) -> Result<()> {
+    let watch_paths = collect_watch_paths(cli, input_src);
+    info!(
+        files = watch_paths.len(),
+        "watch mode active; press Ctrl+C to stop"
+    );
+
+    if let Err(err) = render_once(cli, default_options, input_src, output_path).await {
+        error!(error = %err, "initial render failed; continuing to watch for changes");
+    }
+
+    let mut last_snapshot = snapshot_mtimes(&watch_paths);
+    loop {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let current = snapshot_mtimes(&watch_paths);
+        if current != last_snapshot {
+            last_snapshot = current;
+            info!("change detected; re-rendering");
+            if let Err(err) = render_once(cli, default_options, input_src, output_path).await {
+                error!(error = %err, "re-render failed");
+            }
+        }
+    }
+}
+
+fn collect_watch_paths(cli: &Cli, input_src: &str) -> Vec<PathBuf> {
+    let mut paths = vec![PathBuf::from(input_src)];
+    for opt in [
+        cli.cover.as_deref(),
+        cli.back_cover.as_deref(),
+        cli.toc_css.as_deref(),
+        cli.toc_html.as_deref(),
+        cli.toc_header_html.as_deref(),
+        cli.toc_footer_html.as_deref(),
+        cli.header_html.as_deref(),
+        cli.footer_html.as_deref(),
+        cli.stamp.as_deref(),
+        cli.paging_seal.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !is_http_url(opt) {
+            paths.push(PathBuf::from(opt));
+        }
+    }
+    paths
+}
+
+fn snapshot_mtimes(paths: &[PathBuf]) -> Vec<(PathBuf, Option<SystemTime>)> {
+    paths
+        .iter()
+        .map(|p| {
+            let mtime = fs::metadata(p).and_then(|m| m.modified()).ok();
+            (p.clone(), mtime)
+        })
+        .collect()
+}
+
+async fn render_once(
+    cli: &Cli,
+    base_options: &RenderOptions,
+    input_src: &str,
+    output_path: &Path,
+) -> Result<()> {
+    let mut options = base_options.clone();
     let parsed_headers = cli
         .custom_headers
         .iter()
         .map(|raw| parse_header_kv(raw))
         .collect::<Result<Vec<_>>>()?;
     let http_opts = HttpClientOptions {
-        headers: parsed_headers,
+        headers: parsed_headers.clone(),
         cookies: cli.cookies.clone(),
         timeout_secs: cli.http_timeout,
         insecure: cli.insecure,
     };
     let fetcher = HttpFetcher::new(&http_opts)?;
 
-    let (raw_body_html, page_base_url) = if is_http_url(input_src) {
+    let (raw_body_html, page_base_url) = if cli.engine == CliEngine::Cdp {
+        let cdp_opts = CdpOptions {
+            cdp_url: cli.cdp_url.clone(),
+            wait_for_selector: cli.wait_for_selector.clone(),
+            wait_ms: cli.wait_ms,
+            extra_headers: parsed_headers,
+            timeout_secs: cli.http_timeout.max(15),
+        };
+        if is_http_url(input_src) {
+            let hydrated = render_via_cdp(Some(input_src), None, &cdp_opts).await?;
+            let parsed = Url::parse(input_src).ok();
+            (hydrated, parsed)
+        } else {
+            let local_html = if input_src == "-" {
+                read_stdin_html()?
+            } else {
+                let input_path = Path::new(input_src);
+                options.base_dir = input_path.parent().map(normalize_dir);
+                read_text_file(input_path, "input HTML")?
+            };
+            let hydrated = render_via_cdp(None, Some(&local_html), &cdp_opts).await?;
+            (hydrated, None)
+        }
+    } else if input_src == "-" {
+        (read_stdin_html()?, None)
+    } else if is_http_url(input_src) {
         let (html, final_url) = fetcher.fetch_text(input_src).await?;
         (html, Some(final_url))
     } else {
         let input_path = Path::new(input_src);
-        options.base_dir = input_path.parent().map(|p| {
-            if p.as_os_str().is_empty() {
-                Path::new(".").to_path_buf()
-            } else {
-                p.to_path_buf()
-            }
-        });
+        options.base_dir = input_path.parent().map(normalize_dir);
         (read_text_file(input_path, "input HTML")?, None)
     };
 
@@ -170,7 +284,7 @@ async fn main() -> Result<()> {
         options.preloaded_images = Arc::new(preloaded_images);
     }
 
-    let watermark = cli.watermark.and_then(|text| {
+    let watermark = cli.watermark.clone().and_then(|text| {
         let trimmed = text.trim();
         if trimmed.is_empty() {
             None
@@ -222,8 +336,8 @@ async fn main() -> Result<()> {
         cover_html,
         back_cover_html,
         toc: cli.toc,
-        toc_title: cli.toc_title,
-        toc_subtitle: cli.toc_subtitle,
+        toc_title: cli.toc_title.clone(),
+        toc_subtitle: cli.toc_subtitle.clone(),
         toc_theme: cli.toc_theme.into(),
         toc_depth: cli.toc_depth,
         toc_css,
@@ -235,14 +349,14 @@ async fn main() -> Result<()> {
         chrome: ChromeConfig {
             header_html,
             footer_html,
-            header_left: cli.header_left,
-            header_center: cli.header_center,
-            header_right: cli.header_right,
+            header_left: cli.header_left.clone(),
+            header_center: cli.header_center.clone(),
+            header_right: cli.header_right.clone(),
             header_line: cli.header_line,
             header_spacing_pt: mm_to_pt(cli.header_spacing).max(0.0),
-            footer_left: cli.footer_left,
-            footer_center: cli.footer_center,
-            footer_right: cli.footer_right,
+            footer_left: cli.footer_left.clone(),
+            footer_center: cli.footer_center.clone(),
+            footer_right: cli.footer_right.clone(),
             footer_line: cli.footer_line,
             footer_spacing_pt: mm_to_pt(cli.footer_spacing).max(0.0),
             page_offset: cli.page_offset,
@@ -254,9 +368,11 @@ async fn main() -> Result<()> {
         paging_seal,
     };
 
+    let to_stdout = output_path == Path::new("-");
     let output_format = resolve_output_format(cli.format, output_path);
 
-    if let Some(parent) = output_path.parent()
+    if !to_stdout
+        && let Some(parent) = output_path.parent()
         && !parent.as_os_str().is_empty()
     {
         fs::create_dir_all(parent)
@@ -267,15 +383,24 @@ async fn main() -> Result<()> {
         CliOutputFormat::Pdf => {
             let pdf_bytes = render_document(&request)
                 .with_context(|| format!("failed to render HTML to PDF: {input_src}"))?;
-            fs::write(output_path, &pdf_bytes).with_context(|| {
-                format!("failed to write output PDF file: {}", output_path.display())
-            })?;
-            info!(
-                input = input_src,
-                output = %output_path.display(),
-                bytes = pdf_bytes.len(),
-                "rendered PDF successfully"
-            );
+            if to_stdout {
+                let mut stdout = io::stdout().lock();
+                if let Err(err) = stdout.write_all(&pdf_bytes).and_then(|()| stdout.flush())
+                    && err.kind() != io::ErrorKind::BrokenPipe
+                {
+                    return Err(err).context("failed to write PDF bytes to stdout");
+                }
+            } else {
+                fs::write(output_path, &pdf_bytes).with_context(|| {
+                    format!("failed to write output PDF file: {}", output_path.display())
+                })?;
+                info!(
+                    input = input_src,
+                    output = %output_path.display(),
+                    bytes = pdf_bytes.len(),
+                    "rendered PDF successfully"
+                );
+            }
         }
         CliOutputFormat::Png | CliOutputFormat::Jpeg => {
             let img_fmt = if output_format == CliOutputFormat::Png {
@@ -297,11 +422,24 @@ async fn main() -> Result<()> {
                 format: img_fmt,
                 dpi: cli.dpi,
                 quality: cli.quality,
-                page: if cli.long_image { Some(1) } else { cli.page },
+                page: if cli.long_image || (to_stdout && cli.page.is_none()) {
+                    Some(1)
+                } else {
+                    cli.page
+                },
             };
             let pages = rasterize_pdf_pages(pdf_bytes, &raster_opts)?;
 
-            if pages.len() == 1 {
+            if to_stdout {
+                let mut stdout = io::stdout().lock();
+                if let Err(err) = stdout
+                    .write_all(&pages[0].bytes)
+                    .and_then(|()| stdout.flush())
+                    && err.kind() != io::ErrorKind::BrokenPipe
+                {
+                    return Err(err).context("failed to write image bytes to stdout");
+                }
+            } else if pages.len() == 1 {
                 fs::write(output_path, &pages[0].bytes).with_context(|| {
                     format!("failed to write output image: {}", output_path.display())
                 })?;
@@ -335,6 +473,25 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn normalize_dir(p: &Path) -> PathBuf {
+    if p.as_os_str().is_empty() {
+        Path::new(".").to_path_buf()
+    } else {
+        p.to_path_buf()
+    }
+}
+
+fn read_stdin_html() -> Result<String> {
+    let mut buf = String::new();
+    io::stdin()
+        .read_to_string(&mut buf)
+        .context("failed to read HTML from stdin")?;
+    if buf.trim().is_empty() {
+        bail!("stdin HTML input is empty");
+    }
+    Ok(buf)
 }
 
 async fn hydrate_if_needed(

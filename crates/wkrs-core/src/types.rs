@@ -86,6 +86,21 @@ impl PageSize {
         }
     }
 
+    /// Parses a CSS `@page { size: <name>; }` page size keyword.
+    pub fn from_css_name(name: &str) -> Option<PageSize> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "a4" => Some(PageSize::A4),
+            "a3" => Some(PageSize::A3),
+            "a5" => Some(PageSize::A5),
+            "letter" => Some(PageSize::Letter),
+            "legal" => Some(PageSize::Legal),
+            "58mm" | "receipt58" => Some(PageSize::Receipt58),
+            "80mm" | "receipt80" => Some(PageSize::Receipt80),
+            "100x180" | "label100x180" => Some(PageSize::Label100x180),
+            _ => None,
+        }
+    }
+
     /// Returns `(width_pt, height_pt)` adjusted for the requested [`Orientation`].
     pub fn dimensions_pt_with(self, orientation: Orientation) -> (f32, f32) {
         let (w, h) = self.dimensions_pt();
@@ -134,6 +149,22 @@ impl TocTheme {
             TocTheme::Executive => "executive",
             TocTheme::Minimal => "minimal",
         }
+    }
+}
+
+/// Optional PDF document metadata (`/Title`, `/Author`, `/Subject`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct PdfMetadata {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+}
+
+impl PdfMetadata {
+    pub fn is_empty(&self) -> bool {
+        self.title.as_deref().is_none_or(|s| s.trim().is_empty())
+            && self.author.as_deref().is_none_or(|s| s.trim().is_empty())
+            && self.subject.as_deref().is_none_or(|s| s.trim().is_empty())
     }
 }
 

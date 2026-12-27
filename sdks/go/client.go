@@ -502,6 +502,16 @@ func (c *CLIClient) buildRenderPDFArgs(opts RenderOptions, tmpDir, inputPath, ou
 		args = append(args, "--paging-seal-opacity", formatFloat(*opts.PagingSealOpacity))
 	}
 
+	if opts.PDFTitle != "" {
+		args = append(args, "--pdf-title", opts.PDFTitle)
+	}
+	if opts.PDFAuthor != "" {
+		args = append(args, "--pdf-author", opts.PDFAuthor)
+	}
+	if opts.PDFSubject != "" {
+		args = append(args, "--pdf-subject", opts.PDFSubject)
+	}
+	args = appendEngineArgs(args, opts.Engine, opts.CDPURL, opts.WaitForSelector, opts.WaitMS)
 	args = appendHTTPArgs(args, opts.Headers, opts.Cookies, opts.HTTPTimeout, opts.Insecure)
 	args = c.appendPageArgs(args, opts.PageSize, opts.PageWidthMM, opts.PageHeightMM, opts.Orientation, opts.MarginTop, opts.MarginRight, opts.MarginBottom, opts.MarginLeft)
 	args = append(args, inputPath, outputPath)
@@ -527,9 +537,26 @@ func (c *CLIClient) buildRenderImageArgs(opts ImageOptions, inputPath, outputPat
 	if opts.Page != nil {
 		args = append(args, "--page", strconv.Itoa(*opts.Page))
 	}
+	args = appendEngineArgs(args, opts.Engine, opts.CDPURL, opts.WaitForSelector, opts.WaitMS)
 	args = appendHTTPArgs(args, opts.Headers, opts.Cookies, opts.HTTPTimeout, opts.Insecure)
 	args = c.appendPageArgs(args, opts.PageSize, opts.PageWidthMM, opts.PageHeightMM, opts.Orientation, opts.MarginTop, opts.MarginRight, opts.MarginBottom, opts.MarginLeft)
 	args = append(args, inputPath, outputPath)
+	return args
+}
+
+func appendEngineArgs(args []string, engine, cdpURL, waitForSelector string, waitMS *int) []string {
+	if strings.TrimSpace(engine) != "" {
+		args = append(args, "--engine", strings.ToLower(strings.TrimSpace(engine)))
+	}
+	if strings.TrimSpace(cdpURL) != "" {
+		args = append(args, "--cdp-url", strings.TrimSpace(cdpURL))
+	}
+	if strings.TrimSpace(waitForSelector) != "" {
+		args = append(args, "--wait-for-selector", waitForSelector)
+	}
+	if waitMS != nil {
+		args = append(args, "--wait-ms", strconv.Itoa(*waitMS))
+	}
 	return args
 }
 

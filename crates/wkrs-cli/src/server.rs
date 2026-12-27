@@ -18,11 +18,12 @@ use wkrs_core::engine::chrome::ChromeConfig;
 use wkrs_core::engine::images::decode_base64;
 use wkrs_core::engine::raster::{OutputImageFormat, RasterOptions, rasterize_pdf_pages};
 use wkrs_core::engine::{
-    Orientation, PageSize, PagingSealConfig, RenderOptions, StampConfig, StampPageSpec,
-    WatermarkConfig, mm_to_pt,
+    Orientation, PageSize, PagingSealConfig, PdfMetadata, RenderOptions, StampConfig,
+    StampPageSpec, WatermarkConfig, mm_to_pt,
 };
 use wkrs_core::pipeline::{DocumentPipelineRequest, render_document, render_long_image_pdf};
 
+use crate::cdp::{CdpOptions, render_via_cdp};
 use crate::fetch::{HttpClientOptions, HttpFetcher, is_http_url};
 
 #[derive(Clone)]
@@ -38,6 +39,13 @@ struct RenderJsonRequest {
     cookies: Option<Vec<String>>,
     http_timeout: Option<u64>,
     insecure: Option<bool>,
+    pdf_title: Option<String>,
+    pdf_author: Option<String>,
+    pdf_subject: Option<String>,
+    engine: Option<String>,
+    cdp_url: Option<String>,
+    wait_for_selector: Option<String>,
+    wait_ms: Option<u64>,
     cover_html: Option<String>,
     back_cover_html: Option<String>,
     #[serde(default)]
@@ -105,6 +113,10 @@ struct RenderImageJsonRequest {
     cookies: Option<Vec<String>>,
     http_timeout: Option<u64>,
     insecure: Option<bool>,
+    engine: Option<String>,
+    cdp_url: Option<String>,
+    wait_for_selector: Option<String>,
+    wait_ms: Option<u64>,
     #[serde(default)]
     format: OutputImageFormat,
     dpi: Option<f32>,
@@ -206,11 +218,24 @@ async fn render_handler(
             req.http_timeout,
             req.insecure,
         );
+        let engine_opts = EngineRequestOpts {
+            engine: req.engine.as_deref(),
+            cdp_url: req.cdp_url.as_deref(),
+            wait_for_selector: req.wait_for_selector.as_deref(),
+            wait_ms: req.wait_ms.unwrap_or(500),
+        };
         let (fetcher, body_html, base_url, mut preloaded_images) =
-            match resolve_body_input(req.html, req.url, &http_opts).await {
+            match resolve_body_input(req.html, req.url, &http_opts, &engine_opts).await {
                 Ok(res) => res,
                 Err(resp) => return resp,
             };
+        if req.pdf_title.is_some() || req.pdf_author.is_some() || req.pdf_subject.is_some() {
+            opts.metadata = PdfMetadata {
+                title: req.pdf_title,
+                author: req.pdf_author,
+                subject: req.pdf_subject,
+            };
+        }
 
         let cover_html = hydrate_optional_fragment(
             &fetcher,
@@ -495,8 +520,14 @@ async fn render_image_handler(
             req.http_timeout,
             req.insecure,
         );
+        let engine_opts = EngineRequestOpts {
+            engine: req.engine.as_deref(),
+            cdp_url: req.cdp_url.as_deref(),
+            wait_for_selector: req.wait_for_selector.as_deref(),
+            wait_ms: req.wait_ms.unwrap_or(500),
+        };
         let (_fetcher, body_html, _base_url, preloaded_images) =
-            match resolve_body_input(req.html, req.url, &http_opts).await {
+            match resolve_body_input(req.html, req.url, &http_opts, &engine_opts).await {
                 Ok(res) => res,
                 Err(resp) => return resp,
             };
@@ -654,10 +685,18 @@ fn build_http_options(
     }
 }
 
+struct EngineRequestOpts<'a> {
+    engine: Option<&'a str>,
+    cdp_url: Option<&'a str>,
+    wait_for_selector: Option<&'a str>,
+    wait_ms: u64,
+}
+
 async fn resolve_body_input(
     html: Option<String>,
     url: Option<String>,
     http_opts: &HttpClientOptions,
+    engine_opts: &EngineRequestOpts<'_>,
 ) -> Result<(HttpFetcher, String, Option<Url>, HashMap<String, Vec<u8>>), Response> {
     let fetcher = HttpFetcher::new(http_opts).map_err(|err| {
         (
@@ -667,8 +706,56 @@ async fn resolve_body_input(
             .into_response()
     })?;
 
+    let use_cdp = match engine_opts.engine.map(|s| s.trim().to_ascii_lowercase()) {
+        None => false,
+        Some(ref e) if e.is_empty() || e == "native" => false,
+        Some(ref e) if e == "cdp" => true,
+        Some(other) => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("unsupported engine {other:?}: expected 'native' or 'cdp'"),
+            )
+                .into_response());
+        }
+    };
+
     let trimmed_url = url.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let (raw_html, base_url) = if let Some(u) = trimmed_url {
+    let (raw_html, base_url) = if use_cdp {
+        if let Some(u) = trimmed_url
+            && !is_http_url(u)
+        {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("url must start with http:// or https://, got {u:?}"),
+            )
+                .into_response());
+        }
+        if trimmed_url.is_none() && html.is_none() {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "missing required field: provide either 'html' or 'url'",
+            )
+                .into_response());
+        }
+        let cdp_opts = CdpOptions {
+            cdp_url: engine_opts.cdp_url.map(str::to_string),
+            wait_for_selector: engine_opts.wait_for_selector.map(str::to_string),
+            wait_ms: engine_opts.wait_ms,
+            extra_headers: http_opts.headers.clone(),
+            timeout_secs: http_opts.timeout_secs.max(15),
+        };
+        let hydrated = render_via_cdp(trimmed_url, html.as_deref(), &cdp_opts)
+            .await
+            .map_err(|err| {
+                (
+                    StatusCode::BAD_GATEWAY,
+                    format!("CDP hydration failed: {err:#}"),
+                )
+                    .into_response()
+            })?;
+        let base = trimmed_url.and_then(|u| Url::parse(u).ok());
+        (hydrated, base)
+    } else if let Some(u) = trimmed_url {
         if !is_http_url(u) {
             return Err((
                 StatusCode::BAD_REQUEST,

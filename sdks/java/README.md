@@ -9,7 +9,7 @@ Supports both **HTTP server mode** (`wkrs --serve`) via JDK 11's built-in `java.
 <dependency>
     <groupId>io.github.wkrs</groupId>
     <artifactId>wkrs-java-sdk</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 
@@ -60,12 +60,16 @@ byte[] png = client.renderImage(ImageRequest.builder("<h1>80mm 小票</h1>")
         .build());
 Files.write(Path.of("snapshot.png"), png);
 
-// 3. Render an authenticated HTTP/HTTPS URL directly (same-origin auth isolation)
+// 3. Render an authenticated HTTP/HTTPS URL directly (same-origin auth isolation;
+//    use .engine("cdp") + .waitForSelector(...) for dynamic Vue/React/ECharts SPAs)
 byte[] urlPdf = client.renderPdf(RenderRequest.builderForUrl("https://intranet.corp.local/reports/q4")
         .header("Authorization", "Bearer secret")
         .cookie("sid=abc123")
         .httpTimeout(20)
         .insecure(true)
+        .pdfTitle("Q4 Executive Report")
+        .pdfAuthor("Platform Team")
+        .engine("native") // or "cdp" with .waitForSelector(".chart-ready").waitMs(800)
         .toc(true)
         .build());
 Files.write(Path.of("remote_report.pdf"), urlPdf);

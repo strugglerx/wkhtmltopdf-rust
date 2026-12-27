@@ -57,8 +57,15 @@ type RenderOptions struct {
 	URL         string            `json:"url,omitempty"`
 	Headers     map[string]string `json:"headers,omitempty"`
 	Cookies     []string          `json:"cookies,omitempty"`
-	HTTPTimeout *int              `json:"http_timeout,omitempty"`
-	Insecure    *bool             `json:"insecure,omitempty"`
+	HTTPTimeout     *int              `json:"http_timeout,omitempty"`
+	Insecure        *bool             `json:"insecure,omitempty"`
+	PDFTitle        string            `json:"pdf_title,omitempty"`
+	PDFAuthor       string            `json:"pdf_author,omitempty"`
+	PDFSubject      string            `json:"pdf_subject,omitempty"`
+	Engine          string            `json:"engine,omitempty"`
+	CDPURL          string            `json:"cdp_url,omitempty"`
+	WaitForSelector string            `json:"wait_for_selector,omitempty"`
+	WaitMS          *int              `json:"wait_ms,omitempty"`
 
 	PageSize     PageSize    `json:"page_size,omitempty"`
 	PageWidthMM  *float32    `json:"page_width_mm,omitempty"`
@@ -145,9 +152,13 @@ type ImageOptions struct {
 	URL          string            `json:"url,omitempty"`
 	Headers      map[string]string `json:"headers,omitempty"`
 	Cookies      []string          `json:"cookies,omitempty"`
-	HTTPTimeout  *int              `json:"http_timeout,omitempty"`
-	Insecure     *bool             `json:"insecure,omitempty"`
-	Format       ImageFormat       `json:"format,omitempty"`
+	HTTPTimeout     *int              `json:"http_timeout,omitempty"`
+	Insecure        *bool             `json:"insecure,omitempty"`
+	Engine          string            `json:"engine,omitempty"`
+	CDPURL          string            `json:"cdp_url,omitempty"`
+	WaitForSelector string            `json:"wait_for_selector,omitempty"`
+	WaitMS          *int              `json:"wait_ms,omitempty"`
+	Format          ImageFormat       `json:"format,omitempty"`
 	DPI          *float32    `json:"dpi,omitempty"`
 	Quality      *uint8      `json:"quality,omitempty"`
 	LongImage    bool        `json:"long_image,omitempty"`

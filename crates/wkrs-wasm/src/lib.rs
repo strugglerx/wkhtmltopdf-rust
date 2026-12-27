@@ -3,7 +3,7 @@ use wasm_bindgen::prelude::*;
 
 use wkrs_core::TocTheme;
 use wkrs_core::engine::chrome::ChromeConfig;
-use wkrs_core::engine::{Margins, Orientation, PageSize, RenderOptions};
+use wkrs_core::engine::{Margins, Orientation, PageSize, PdfMetadata, RenderOptions};
 use wkrs_core::pipeline::{DocumentPipelineRequest, render_document};
 
 #[derive(Debug, Default, Deserialize)]
@@ -25,6 +25,9 @@ struct WasmRenderOptions {
     toc_theme: Option<TocTheme>,
     toc_depth: Option<u8>,
     watermark: Option<String>,
+    pdf_title: Option<String>,
+    pdf_author: Option<String>,
+    pdf_subject: Option<String>,
 }
 
 /// Renders an HTML document into vector PDF bytes entirely inside WebAssembly.
@@ -80,6 +83,11 @@ pub fn render_pdf(
         custom_fonts: font_blobs,
         preloaded_images: Default::default(),
         custom_page_height_pt: None,
+        metadata: PdfMetadata {
+            title: parsed.pdf_title,
+            author: parsed.pdf_author,
+            subject: parsed.pdf_subject,
+        },
     };
 
     let watermark = parsed.watermark.and_then(|text| {

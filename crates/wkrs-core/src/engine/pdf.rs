@@ -5,6 +5,7 @@ use anyhow::{Context, Result, anyhow};
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::Image as KrillaImage;
+use krilla::metadata::Metadata;
 use krilla::num::NormalizedF32;
 use krilla::outline::Outline;
 use krilla::page::PageSettings;
@@ -12,6 +13,7 @@ use krilla::paint::{Fill, FillRule, LineCap, Stroke, StrokeDash};
 use krilla::surface::Surface;
 use krilla::text::{GlyphId, KrillaGlyph};
 use krilla::{Data, Document};
+use krilla_svg::{SurfaceExt, SvgSettings};
 use tracing::warn;
 
 use crate::engine::fonts::KrillaFontCache;
@@ -19,7 +21,7 @@ use crate::engine::images::compute_image_draw_rect;
 use crate::engine::overlay::{paint_paging_seal, paint_stamp, paint_watermark};
 use crate::engine::{
     BorderStyle, ChromeBand, ComposedPage, DisplayItem, DocumentOverlays, ImageFormat,
-    PaginatedDocument, RenderOptions, Rgba, ShapedGlyph,
+    PaginatedDocument, PdfMetadata, RenderOptions, Rgba, ShapedGlyph,
 };
 
 /// Cubic Bezier control point constant for quarter-circle rounded rectangle arcs.
@@ -56,18 +58,61 @@ pub fn render_to_pdf(paginated: &PaginatedDocument, options: &RenderOptions) -> 
             allow_overlays: true,
         })
         .collect();
-    render_document_to_pdf(&pages, None, &DocumentOverlays::default())
+    render_document_to_pdf_with_metadata(
+        &pages,
+        None,
+        &DocumentOverlays::default(),
+        &options.metadata,
+    )
 }
 
-/// Renders an assembled multi-segment document (`Cover` + `TOC` + `Body` + `Back Cover`,
-/// each with optional running headers/footers, repeated table headers, and enterprise overlays)
-/// into ONE `krilla::Document` with a shared font cache and optional PDF Outline bookmarks.
+/// Renders an assembled multi-segment document into ONE `krilla::Document` with shared font
+/// caching, optional PDF Outline bookmarks, and enterprise overlays.
 pub fn render_document_to_pdf(
     pages: &[ComposedPage],
     outline: Option<Outline>,
     overlays: &DocumentOverlays,
 ) -> Result<Vec<u8>> {
+    render_document_to_pdf_with_metadata(pages, outline, overlays, &PdfMetadata::default())
+}
+
+/// Renders an assembled multi-segment document with optional PDF document metadata
+/// (`/Title`, `/Author`, `/Subject`).
+pub fn render_document_to_pdf_with_metadata(
+    pages: &[ComposedPage],
+    outline: Option<Outline>,
+    overlays: &DocumentOverlays,
+    metadata: &PdfMetadata,
+) -> Result<Vec<u8>> {
     let mut pdf = Document::new();
+    let mut krilla_meta = Metadata::new()
+        .creator("wkrs".to_string())
+        .producer("wkhtmltopdf-rust (krilla)".to_string());
+    if let Some(title) = metadata
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        krilla_meta = krilla_meta.title(title.to_string());
+    }
+    if let Some(author) = metadata
+        .author
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        krilla_meta = krilla_meta.authors(vec![author.to_string()]);
+    }
+    if let Some(subject) = metadata
+        .subject
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        krilla_meta = krilla_meta.description(subject.to_string());
+    }
+    pdf.set_metadata(krilla_meta);
     let mut font_cache = KrillaFontCache::new();
     let mut image_cache: HashMap<(usize, usize), Option<KrillaImage>> = HashMap::new();
 
@@ -331,6 +376,47 @@ fn paint_clipped_band(
                 surface.pop();
 
                 if img_clipped {
+                    surface.pop();
+                }
+            }
+            DisplayItem::Svg {
+                x,
+                y,
+                w,
+                h,
+                radii,
+                tree,
+                intrinsic_size,
+                object_fit,
+            } => {
+                if *y + *h <= src_start_y || *y >= src_end_y {
+                    continue;
+                }
+                let (iw, ih) = *intrinsic_size;
+                let (draw_x, draw_y, draw_w, draw_h) = compute_image_draw_rect(
+                    *x,
+                    *y,
+                    *w,
+                    *h,
+                    iw as f32 * 0.75,
+                    ih as f32 * 0.75,
+                    *object_fit,
+                );
+                let Some(draw_size) = Size::from_wh(draw_w, draw_h) else {
+                    continue;
+                };
+
+                let mut svg_clipped = false;
+                if let Some(clip_path) = build_rect_path(*x, *y, *w, *h, *radii) {
+                    surface.push_clip_path(&clip_path, &FillRule::NonZero);
+                    svg_clipped = true;
+                }
+
+                surface.push_transform(&Transform::from_translate(draw_x, draw_y));
+                surface.draw_svg(tree, draw_size, SvgSettings::default());
+                surface.pop();
+
+                if svg_clipped {
                     surface.pop();
                 }
             }

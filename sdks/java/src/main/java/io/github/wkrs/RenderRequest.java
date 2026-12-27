@@ -18,6 +18,13 @@ public final class RenderRequest {
     private final List<String> cookies;
     private final Integer httpTimeout;
     private final Boolean insecure;
+    private final String pdfTitle;
+    private final String pdfAuthor;
+    private final String pdfSubject;
+    private final String engine;
+    private final String cdpUrl;
+    private final String waitForSelector;
+    private final Integer waitMs;
     private final String coverHtml;
     private final String backCoverHtml;
     private final Boolean toc;
@@ -80,6 +87,13 @@ public final class RenderRequest {
                 : Collections.unmodifiableList(new ArrayList<>(b.cookies));
         this.httpTimeout = b.httpTimeout;
         this.insecure = b.insecure;
+        this.pdfTitle = b.pdfTitle;
+        this.pdfAuthor = b.pdfAuthor;
+        this.pdfSubject = b.pdfSubject;
+        this.engine = b.engine;
+        this.cdpUrl = b.cdpUrl;
+        this.waitForSelector = b.waitForSelector;
+        this.waitMs = b.waitMs;
         this.coverHtml = b.coverHtml;
         this.backCoverHtml = b.backCoverHtml;
         this.toc = b.toc;
@@ -155,6 +169,13 @@ public final class RenderRequest {
                 .field("cookies", cookies)
                 .field("http_timeout", httpTimeout)
                 .field("insecure", insecure)
+                .field("pdf_title", pdfTitle)
+                .field("pdf_author", pdfAuthor)
+                .field("pdf_subject", pdfSubject)
+                .field("engine", engine)
+                .field("cdp_url", cdpUrl)
+                .field("wait_for_selector", waitForSelector)
+                .field("wait_ms", waitMs)
                 .field("cover_html", coverHtml)
                 .field("back_cover_html", backCoverHtml)
                 .field("toc", toc)
@@ -214,6 +235,13 @@ public final class RenderRequest {
     public List<String> getCookies() { return cookies; }
     public Integer getHttpTimeout() { return httpTimeout; }
     public Boolean getInsecure() { return insecure; }
+    public String getPdfTitle() { return pdfTitle; }
+    public String getPdfAuthor() { return pdfAuthor; }
+    public String getPdfSubject() { return pdfSubject; }
+    public String getEngine() { return engine; }
+    public String getCdpUrl() { return cdpUrl; }
+    public String getWaitForSelector() { return waitForSelector; }
+    public Integer getWaitMs() { return waitMs; }
     public String getCoverHtml() { return coverHtml; }
     public String getBackCoverHtml() { return backCoverHtml; }
     public Boolean getToc() { return toc; }
@@ -272,6 +300,13 @@ public final class RenderRequest {
         private final List<String> cookies = new ArrayList<>();
         private Integer httpTimeout;
         private Boolean insecure;
+        private String pdfTitle;
+        private String pdfAuthor;
+        private String pdfSubject;
+        private String engine;
+        private String cdpUrl;
+        private String waitForSelector;
+        private Integer waitMs;
         private String coverHtml;
         private String backCoverHtml;
         private Boolean toc;
@@ -381,6 +416,44 @@ public final class RenderRequest {
 
         public Builder insecure(boolean insecure) {
             this.insecure = insecure;
+            return this;
+        }
+
+        public Builder pdfTitle(String pdfTitle) {
+            this.pdfTitle = pdfTitle;
+            return this;
+        }
+
+        public Builder pdfAuthor(String pdfAuthor) {
+            this.pdfAuthor = pdfAuthor;
+            return this;
+        }
+
+        public Builder pdfSubject(String pdfSubject) {
+            this.pdfSubject = pdfSubject;
+            return this;
+        }
+
+        public Builder engine(String engine) {
+            this.engine = engine;
+            return this;
+        }
+
+        public Builder cdpUrl(String cdpUrl) {
+            this.cdpUrl = cdpUrl;
+            return this;
+        }
+
+        public Builder waitForSelector(String waitForSelector) {
+            this.waitForSelector = waitForSelector;
+            return this;
+        }
+
+        public Builder waitMs(int waitMs) {
+            if (waitMs < 0) {
+                throw new IllegalArgumentException("waitMs must be >= 0, got: " + waitMs);
+            }
+            this.waitMs = waitMs;
             return this;
         }
 

@@ -62,12 +62,20 @@ pub fn compute_image_draw_rect(
     (draw_x, draw_y, draw_w, draw_h)
 }
 
-/// Decoded image payload and intrinsic pixel dimensions (extracted from headers without
-/// decompressing full RGBA pixel buffers).
+/// Decoded image payload (raster PNG/JPEG bytes or parsed vector `usvg::Tree`) with
+/// intrinsic pixel dimensions extracted without full RGBA decompression.
+#[derive(Debug, Clone)]
+pub enum LoadedImageData {
+    Raster {
+        data: Arc<Vec<u8>>,
+        format: ImageFormat,
+    },
+    Svg(Arc<usvg::Tree>),
+}
+
 #[derive(Debug, Clone)]
 pub struct LoadedImage {
-    pub data: Arc<Vec<u8>>,
-    pub format: ImageFormat,
+    pub content: LoadedImageData,
     pub intrinsic_width: u32,
     pub intrinsic_height: u32,
 }
@@ -138,31 +146,47 @@ pub fn load_image_src_with_cache(
     parse_image_bytes(raw_bytes)
 }
 
-/// Detects PNG/JPEG format from magic bytes and parses intrinsic `(width, height)`.
+/// Detects PNG/JPEG/SVG format from magic bytes and parses intrinsic `(width, height)`.
 pub fn parse_image_bytes(bytes: Vec<u8>) -> Option<LoadedImage> {
     if let Some((w, h)) = parse_png_dimensions(&bytes) {
         return Some(LoadedImage {
-            data: Arc::new(bytes),
-            format: ImageFormat::Png,
+            content: LoadedImageData::Raster {
+                data: Arc::new(bytes),
+                format: ImageFormat::Png,
+            },
             intrinsic_width: w,
             intrinsic_height: h,
         });
     }
     if let Some((w, h)) = parse_jpeg_dimensions(&bytes) {
         return Some(LoadedImage {
-            data: Arc::new(bytes),
-            format: ImageFormat::Jpeg,
+            content: LoadedImageData::Raster {
+                data: Arc::new(bytes),
+                format: ImageFormat::Jpeg,
+            },
             intrinsic_width: w,
             intrinsic_height: h,
         });
     }
-    warn!("unsupported or malformed image bytes (expected PNG or JPEG)");
+    if crate::engine::svg::looks_like_svg(&bytes)
+        && let Some(parsed) = crate::engine::svg::parse_svg_bytes(&bytes)
+    {
+        return Some(LoadedImage {
+            content: LoadedImageData::Svg(parsed.tree),
+            intrinsic_width: parsed.intrinsic_width,
+            intrinsic_height: parsed.intrinsic_height,
+        });
+    }
+    warn!("unsupported or malformed image bytes (expected PNG, JPEG, or SVG)");
     None
 }
 
 fn decode_data_uri(rest: &str) -> Option<Vec<u8>> {
     let (meta, payload) = rest.split_once(',')?;
     let meta_lower = meta.to_ascii_lowercase();
+    if meta_lower.starts_with("image/svg+xml") {
+        return crate::engine::svg::decode_svg_data_uri(&meta_lower, payload);
+    }
     if !meta_lower.contains(";base64") {
         warn!(meta, "non-base64 image data URI is not supported");
         return None;
@@ -277,7 +301,13 @@ mod tests {
         // Minimal valid 1x1 transparent PNG.
         let data_uri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
         let img = load_image_src(data_uri, None).expect("should decode 1x1 PNG data URI");
-        assert_eq!(img.format, ImageFormat::Png);
+        assert!(matches!(
+            img.content,
+            LoadedImageData::Raster {
+                format: ImageFormat::Png,
+                ..
+            }
+        ));
         assert_eq!(img.intrinsic_width, 1);
         assert_eq!(img.intrinsic_height, 1);
     }
@@ -296,7 +326,13 @@ mod tests {
             0xFF, 0xD9, // EOI
         ];
         let img = parse_image_bytes(jpeg).expect("should parse JPEG SOF0");
-        assert_eq!(img.format, ImageFormat::Jpeg);
+        assert!(matches!(
+            img.content,
+            LoadedImageData::Raster {
+                format: ImageFormat::Jpeg,
+                ..
+            }
+        ));
         assert_eq!(img.intrinsic_width, 320);
         assert_eq!(img.intrinsic_height, 200);
     }
