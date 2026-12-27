@@ -2,6 +2,11 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.7.5] - 2026-12-28
+
+### Fixed
+- **Release Pipeline Reliability (`.github/workflows/release.yml`)**: Switched `linux-arm64` to native `ubuntu-24.04-arm` and `windows-amd64` to native `windows-latest` inside the 4-way parallel `build` matrix (eliminating cross-compilation `ring` C-header errors), fixed the artifact upload glob (`wkrs-*-${{ matrix.name }}.*`), and gated `attach-macos` on `needs.build-macos.outputs.built == 'true'`.
+
 ## [0.7.4] - 2026-12-28
 
 ### Changed

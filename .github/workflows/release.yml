@@ -12,46 +12,42 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-ubuntu:
+  build:
     name: wkrs (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: linux-amd64
+            runner: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             mode: cargo
-            apt: ""
+            ext: ""
             tool: ""
-            linker_env: ""
           - name: linux-arm64
+            runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             mode: cargo
-            apt: gcc-aarch64-linux-gnu
+            ext: ""
             tool: ""
-            linker_env: aarch64-linux-gnu-gcc
           - name: windows-amd64
+            runner: windows-latest
             target: x86_64-pc-windows-msvc
-            mode: xwin
-            apt: zip
-            tool: cargo-xwin
-            linker_env: ""
+            mode: cargo-zip
+            ext: ".exe"
+            tool: ""
           - name: wasm
+            runner: ubuntu-latest
             target: wasm32-unknown-unknown
             mode: wasm
-            apt: ""
+            ext: ""
             tool: wasm-pack@0.15.2
-            linker_env: ""
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Install system packages
-        if: matrix.apt != ''
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.apt }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -70,8 +66,7 @@ jobs:
           key: ${{ matrix.name }}
 
       - name: Build and package (${{ matrix.name }})
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker_env }}
+        shell: bash
         run: |
           PKG="wkrs-${GITHUB_REF_NAME}-${{ matrix.name }}"
           mkdir -p "dist/${PKG}"
@@ -79,13 +74,13 @@ jobs:
           case "${{ matrix.mode }}" in
             cargo)
               cargo build --release --bin wkrs --target "${{ matrix.target }}"
-              cp "target/${{ matrix.target }}/release/wkrs" "dist/${PKG}/"
+              cp "target/${{ matrix.target }}/release/wkrs${{ matrix.ext }}" "dist/${PKG}/"
               tar -C dist -czf "${PKG}.tar.gz" "${PKG}"
               ;;
-            xwin)
-              cargo xwin build --release --bin wkrs --target "${{ matrix.target }}"
-              cp "target/${{ matrix.target }}/release/wkrs.exe" "dist/${PKG}/"
-              (cd dist && zip -r "../${PKG}.zip" "${PKG}")
+            cargo-zip)
+              cargo build --release --bin wkrs --target "${{ matrix.target }}"
+              cp "target/${{ matrix.target }}/release/wkrs${{ matrix.ext }}" "dist/${PKG}/"
+              python -c "import shutil; shutil.make_archive('${PKG}', 'zip', 'dist', '${PKG}')"
               ;;
             wasm)
               wasm-pack build crates/wkrs-wasm --target web --profile wasm-release
@@ -93,12 +88,13 @@ jobs:
               tar -C dist -czf "${PKG}.tar.gz" "${PKG}"
               ;;
           esac
+          ls -lh "${PKG}."*
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: wkrs-${{ matrix.name }}
-          path: wkrs-${{ matrix.name }}.*
+          path: wkrs-*-${{ matrix.name }}.*
           if-no-files-found: error
 
   build-macos:
@@ -106,6 +102,8 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     continue-on-error: true
+    outputs:
+      built: ${{ steps.mark.outputs.built }}
 
     steps:
       - name: Checkout repository
@@ -134,23 +132,30 @@ jobs:
             cp README.md README_ZH.md LICENSE "dist/${PKG}/"
             tar -C dist -czf "${PKG}.tar.gz" "${PKG}"
           done
+          ls -lh wkrs-*-macos-*.tar.gz
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
           name: wkrs-macos
           path: wkrs-*-macos-*.tar.gz
+          if-no-files-found: error
+
+      - name: Mark macOS build ready
+        id: mark
+        shell: bash
+        run: echo "built=true" >> "$GITHUB_OUTPUT"
 
   release:
     name: Publish GitHub Release
-    needs: [build-ubuntu]
+    needs: [build]
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Ubuntu cross-build artifacts
+      - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -252,7 +257,7 @@ jobs:
   attach-macos:
     name: Attach macOS artifacts to Release
     needs: [release, build-macos]
-    if: success()
+    if: needs.build-macos.outputs.built == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -270,11 +275,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! ls artifacts/wkrs-*-macos-*.tar.gz >/dev/null 2>&1; then
-            echo "No macOS artifacts produced; skipping attach."
-            exit 0
-          fi
-
           gh release download "${GITHUB_REF_NAME}" -p "SHA256SUMS.txt" -D artifacts --clobber
           (
             cd artifacts
