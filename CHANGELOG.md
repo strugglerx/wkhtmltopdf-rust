@@ -2,6 +2,11 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.7.2] - 2026-12-28
+
+### Fixed
+- **Single-Page Paging Seal Guard (`crates/wkrs-core/src/engine/overlay.rs`)**: Automatically skips painting `--paging-seal` (骑缝章) when a document has only 1 body page (`total_slices <= 1`), since single-page documents have no page seam.
+
 ## [0.7.1] - 2026-12-27
 
 ### Fixed
