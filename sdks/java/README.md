@@ -9,7 +9,7 @@ Supports both **HTTP server mode** (`wkrs --serve`) via JDK 11's built-in `java.
 <dependency>
     <groupId>io.github.wkrs</groupId>
     <artifactId>wkrs-java-sdk</artifactId>
-    <version>0.5.1</version>
+    <version>0.6.0</version>
 </dependency>
 ```
 

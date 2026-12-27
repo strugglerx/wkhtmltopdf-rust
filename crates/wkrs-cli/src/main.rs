@@ -14,6 +14,7 @@ use url::Url;
 use wkrs_cli::cdp::{CdpOptions, render_via_cdp};
 use wkrs_cli::cli::{Cli, CliEngine, CliOutputFormat};
 use wkrs_cli::fetch::{HttpClientOptions, HttpFetcher, is_http_url, parse_header_kv};
+use wkrs_cli::mcp;
 use wkrs_cli::server;
 use wkrs_core::engine::chrome::ChromeConfig;
 use wkrs_core::engine::raster::{OutputImageFormat, RasterOptions, rasterize_pdf_pages};
@@ -60,6 +61,10 @@ async fn main() -> Result<()> {
             subject: cli.pdf_subject.clone(),
         },
     };
+
+    if cli.mcp {
+        return mcp::run_mcp_server(default_options).await;
+    }
 
     if cli.serve {
         return server::run_server(&cli.host, cli.port, default_options).await;

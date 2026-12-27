@@ -25,6 +25,9 @@ make size
 make install
 # 等价命令：cargo install --path crates/wkrs-cli --bin wkrs --force
 
+# 或通过 Homebrew Formula 安装（macOS 与 Linux）
+brew install --formula ./Formula/wkrs.rb
+
 # 渲染完整示例报告（封面 + 目录 + 动态页眉页脚 + 封底）
 make demo
 ```
@@ -168,11 +171,12 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--wait-for-selector <CSS>` | — | `--engine cdp` 模式下等待 CSS 选择器出现后再抓取 DOM |
 | `--wait-ms <MS>` | `500` | `--engine cdp` 模式下页面/选择器就绪后的额外等待毫秒数 |
 
-### HTTP 服务
+### HTTP 与 MCP 服务
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `--serve` | `false` | 以常驻 Axum HTTP 渲染服务模式运行 |
+| `--mcp` | `false` | 以 stdio JSON-RPC 2.0 MCP 服务器模式运行（协议 `2024-11-05`，与 `--serve` 互斥） |
 | `--host <HOST>` | `127.0.0.1` | `--serve` 模式监听地址 |
 | `--port <PORT>` | `8080` | `--serve` 模式监听端口 |
 
@@ -581,10 +585,31 @@ curl -X POST http://127.0.0.1:8080/render-image \
   -o snapshot.jpg
 ```
 
+### MCP 服务器（`wkrs --mcp`）
+
+`wkrs --mcp` 启动基于换行分隔 JSON-RPC 2.0 的 stdio MCP 服务（协议 `2024-11-05`，所有日志严格输出到 `stderr`）。可直接配置在 **Cursor**、**Antigravity** 或 **Claude Desktop**：
+
+```json
+{
+  "mcpServers": {
+    "wkrs": {
+      "command": "wkrs",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+暴露的 3 个 MCP 工具：
+- `render_pdf` — 将 `html` 或 `url` 渲染并写入 `output_path`（支持封面/目录/页眉页脚/水印/元数据/CDP 模式），返回 `{ path, bytes, pages, elapsed_ms }`。
+- `render_image` — 将 `html` 或 `url` 导出为 PNG/JPEG 并写入 `output_path`（支持 `dpi`、`quality`、`long_image`、`page`、热敏预设），返回 `{ paths, bytes, pages, elapsed_ms }`。
+- `get_capabilities` — 返回支持的纸张尺寸、热敏/面单预设、5 套目录主题、模板变量、输出格式与引擎模式。
+
 ### 官方 SDK
 
 - **Go SDK**：[`sdks/go/`](../sdks/go/README.md)（`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`，Go 1.22+，纯标准库）
-- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.5.1`，零运行时依赖）
+- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.6.0`，零运行时依赖）
+- **Python 3.9+ SDK**：[`sdks/python/`](../sdks/python/README.md)（`pip install -e ./sdks/python`，Python 3.9+，零第三方依赖）
 
 #### 模式一：原始 HTML（`Content-Type: text/html`，默认）
 

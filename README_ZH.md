@@ -78,7 +78,8 @@
 
 - **零无头浏览器**：编译为单个原生二进制文件（`wkrs`，内置 PDF + PNG/JPEG 光栅化，Release LTO + strip 约 **15 MB**；v0.1.0 为 `15.4 MiB`，v0.2.x 精简至 `14.4 MiB`），冷启动快、内存占用低。
 - **图片导出（完整替代 `wkhtmltoimage`）**：基于纯 Rust（`hayro` + `jpeg-encoder`）输出高清 PNG/JPEG，支持 `--dpi`、`--quality`、连续长图 `--long-image`、指定单页 `--page` 及 `POST /render-image`。
-- **官方 Go / Java SDK**：零第三方依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与零运行时依赖 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)），均同时支持 HTTP 与 CLI 模式。
+- **官方 Go / Java / Python SDK**：零第三方依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）、零运行时依赖 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)）与纯标准库 Python 3.9+ SDK（[`sdks/python/`](sdks/python/README.md)），均同时支持 HTTP 与 CLI 模式。
+- **原生 MCP 服务器（`wkrs --mcp`）**：内置零依赖 stdio Model Context Protocol 服务（`render_pdf`、`render_image`、`get_capabilities`），开箱接入 Cursor、Antigravity 与 Claude Desktop。
 - **基于 Blitz 的现代 CSS 排版**：使用 [`blitz-html`](https://crates.io/crates/blitz-html) 与 [`blitz-dom`](https://crates.io/crates/blitz-dom)（底层集成 `stylo`、`taffy` 与 `parley`），支持 Flexbox、Grid、CSS `@page`（`size`、`margin`、`:first`）、原生矢量 `<svg>`（`krilla-svg` + `usvg`）、圆角边框（`border-radius`）、强制分页（`page-break-before: always` / `break-before: page`）、`break-inside: avoid`，以及跨页表格自动重复 `<thead>`。
 - **工程化与动态页面支持**：支持 `stdin`/`stdout` 管道（`wkrs - -`）、`--watch` 热重载、PDF 文档元数据（`--pdf-title`/`--pdf-author`/`--pdf-subject`）、开箱即用的多阶段 `Dockerfile`，以及面向 Vue / React / ECharts 的可选 `--engine cdp` 混合模式。
 - **基于 Krilla 的矢量 PDF 与 CJK 子集化**：使用 [`krilla`](https://crates.io/crates/krilla) 直接输出可选择、可缩放的矢量 PDF，全局共享字体缓存实现单次子集化（支持 TTF/OTF/TTC 字体集合及中文排版），并写入真实的嵌套 PDF 书签大纲（Outline）。
@@ -120,6 +121,7 @@ crates/
 │       ├── cli.rs         # clap 参数定义
 │       ├── fetch.rs       # 纯 Rust (rustls) HTTP/HTTPS 抓取与同源远程资源预加载
 │       ├── cdp.rs         # 可选 --engine cdp 无头 Chrome WebSocket 动态页面水合
+│       ├── mcp.rs         # 原生 stdio JSON-RPC 2.0 MCP 服务（wkrs --mcp）
 │       └── server.rs      # Axum HTTP 服务（GET /health、POST /render、POST /render-image）
 └── wkrs-wasm/             # 浏览器 WebAssembly cdylib（`render_pdf`）
     └── src/
@@ -150,6 +152,9 @@ make size
 # 安装 wkrs 到 Cargo bin 目录
 make install
 
+# 通过 Homebrew Formula 安装（支持 macOS arm64/amd64 与 Linux amd64/arm64）
+brew install --formula ./Formula/wkrs.rb
+
 # 或通过 Docker 一键构建运行（已内置 SIL OFL 1.1 中文字体）
 docker build -t wkrs .
 docker run --rm -p 8080:8080 wkrs
@@ -169,7 +174,8 @@ docker run --rm -p 8080:8080 wkrs
 | **企业级印章与水印** | 倾斜平铺文字水印（`--watermark*`）、透明 PNG 红色公章（`--stamp*`）、跨页右边缘对齐**骑缝章**（`--paging-seal*`） |
 | **页眉与页脚** | 批量排版动态 `--header-html` / `--footer-html` 与简写三栏横条（`{{page}}`、`{{total_pages}}`、`{{title}}`、`{{section}}`、`{{date}}`、`[page]`、`[topage]`、`[title]`、`[section]`） |
 | **图片导出** | 纯 Rust PNG/JPEG 光栅化（`--format`、`--dpi`、`--quality`、`--long-image`、`--page`、`POST /render-image`） |
-| **官方 SDK** | Go 1.22+（[`sdks/go/`](sdks/go/README.md)，纯标准库）· Java 11+（[`sdks/java/`](sdks/java/README.md)，零运行时依赖） |
+| **官方 SDK** | Go 1.22+（[`sdks/go/`](sdks/go/README.md)，纯标准库）· Java 11+（[`sdks/java/`](sdks/java/README.md)，零运行时依赖）· Python 3.9+（[`sdks/python/`](sdks/python/README.md)，纯标准库） |
+| **AI / MCP 集成** | 原生 stdio MCP 服务器（`wkrs --mcp`：`render_pdf`、`render_image`、`get_capabilities`） |
 | **字体与多端目标** | 系统字体 + `--font-dir` 递归扫描 TTF/OTF/TTC/OTC，自动 CJK 子集化与 ToUnicode CMap 文本提取，原生 CLI/HTTP + WebAssembly（`crates/wkrs-wasm`，`5.40 MiB` 原始 / `2.06 MiB` gzip-9 `.wasm`） |
 
 ## 基准测试与压测结果
@@ -262,6 +268,7 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--wait-for-selector <CSS>` | — | `--engine cdp` 模式下等待指定 CSS 选择器出现后再抓取 DOM |
 | `--wait-ms <MS>` | `500` | `--engine cdp` 模式下页面/选择器就绪后的额外等待毫秒数 |
 | `--serve` | `false` | 以常驻 HTTP 服务模式启动 |
+| `--mcp` | `false` | 以 stdio JSON-RPC 2.0 MCP 服务器模式启动（`render_pdf`、`render_image`、`get_capabilities`） |
 | `--host <HOST>` | `127.0.0.1` | `--serve` 模式监听地址 |
 | `--port <PORT>` | `8080` | `--serve` 模式监听端口 |
 
@@ -366,10 +373,26 @@ curl -X POST http://127.0.0.1:8080/render-image \
   -o out.png
 ```
 
+## MCP 服务器（`wkrs --mcp`）
+
+`wkrs` 内置零额外依赖的 stdio **Model Context Protocol（MCP）** 服务器（协议 `2024-11-05`），暴露 `render_pdf`、`render_image` 与 `get_capabilities` 三个工具，可直接配置到 **Cursor**、**Antigravity** 或 **Claude Desktop**：
+
+```json
+{
+  "mcpServers": {
+    "wkrs": {
+      "command": "wkrs",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
 ## 官方 SDK
 
 - **Go SDK（`sdks/go/`）** — 纯标准库（`go 1.22`，`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`），支持 `HTTPClient`（`RenderPDF`、`RenderImage`、`Health`）与 `CLIClient`，详见 [sdks/go/README.md](sdks/go/README.md)。
-- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.5.1`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
+- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.6.0`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
+- **Python 3.9+ SDK（`sdks/python/`）** — 纯标准库（`pip install -e ./sdks/python`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/python/README.md](sdks/python/README.md)。
 
 ```go
 // Go（HTTP 模式）
@@ -381,6 +404,13 @@ png, err := c.RenderImage(ctx, wkrs.ImageOptions{HTML: html, Format: wkrs.ImageF
 // Java（HTTP 模式）
 WkrsClient client = new WkrsHttpClient("http://127.0.0.1:8080");
 byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
+```
+
+```python
+# Python（HTTP 模式）
+from wkrs import RenderOptions, WkrsHttpClient
+client = WkrsHttpClient("http://127.0.0.1:8080")
+pdf = client.render_pdf(RenderOptions(html="<h1>报告</h1>", toc=True))
 ```
 
 ## 路线图
@@ -400,7 +430,8 @@ byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
 - [x] 企业级印章与水印（`--watermark`、`--stamp`、`--paging-seal` 骑缝章）及混排横竖向章节
 - [x] Cargo Workspace（`wkrs-core`、`wkrs-cli`、`wkrs-wasm`）与浏览器 WebAssembly（WASM）示例 [`examples/wasm-demo/`](examples/wasm-demo/README.md)
 - [x] 纯 Rust PNG/JPEG 图片导出（`--format`、`--dpi`、`--quality`、`--long-image`、`--page`、`POST /render-image`）
-- [x] 零依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）与 Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)）
+- [x] 零依赖 Go SDK（[`sdks/go/`](sdks/go/README.md)）、Java 11+ SDK（[`sdks/java/`](sdks/java/README.md)）与 Python 3.9+ SDK（[`sdks/python/`](sdks/python/README.md)）
+- [x] 原生 stdio MCP 服务器（`wkrs --mcp`）与 Homebrew Formula（[`Formula/wkrs.rb`](Formula/wkrs.rb)）
 - [x] 自定义 `--page-width`/`--page-height` 与热敏小票/电子面单预设（`58mm`、`80mm`、`100x180`，203 DPI `--long-image`）
 - [x] 直接渲染 HTTP/HTTPS URL、同源隔离自定义鉴权头/Cookie 及远程 CSS/图片自动预加载
 - [x] CSS `@page` 规则（`size`、`margin`、`:first`）与原生矢量 `<svg>`（`krilla-svg` + `usvg`）

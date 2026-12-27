@@ -2,6 +2,17 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.6.0] - 2026-12-27
+
+### Added
+- **Native Stdio MCP Server (`wkrs --mcp`, `crates/wkrs-cli/src/mcp.rs`)**: Zero-extra-dependency JSON-RPC 2.0 Model Context Protocol server (`2024-11-05`) over `stdin`/`stdout` (logs strictly on `stderr`), ready for Cursor, Antigravity, and Claude Desktop with 3 focused tools:
+  - `render_pdf` — renders HTML or authenticated URLs to vector PDF (full cover, TOC, headers/footers, watermark, metadata, and `native`/`cdp` engine support), returning `{ path, bytes, pages, elapsed_ms }`.
+  - `render_image` — exports PNG/JPEG snapshots or continuous `--long-image` rolls (`58mm`/`80mm`/`100x180`/custom mm), returning `{ paths, bytes, pages, elapsed_ms }`.
+  - `get_capabilities` — reports all supported page sizes, thermal/label presets, 5 TOC themes, template variables, output formats, and engine modes.
+- **Official Zero-Dependency Python 3.9+ SDK (`sdks/python/`)**: Pure-stdlib PEP 621 package (`wkrs` v0.6.0) with typed `RenderOptions` / `ImageOptions` dataclasses (100% JSON parity with `server.rs`), `WkrsHttpClient` (`urllib.request`), `WkrsCliClient` (`subprocess.run` + temp cleanup), 13 `unittest` tests, and FastAPI integration guide.
+- **Homebrew Formula (`Formula/wkrs.rb`)**: Multi-platform Homebrew formula covering macOS (`macos-arm64`, `macos-amd64`) and Linux (`linux-amd64`, `linux-arm64`) GitHub Release tarballs.
+- **Version `0.6.0` Sync**: Bumped workspace crates (`wkrs-core`, `wkrs-cli`, `wkrs-wasm`), Python SDK (`sdks/python/`), Java SDK (`sdks/java/`), and `Formula/wkrs.rb` to `0.6.0`.
+
 ## [0.5.1] - 2026-12-27
 
 ### Performance & Memory

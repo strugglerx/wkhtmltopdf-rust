@@ -70,6 +70,13 @@ pub struct RasterizedPage {
     pub bytes: Vec<u8>,
 }
 
+/// Returns the page count of a serialized PDF buffer (returns `1` if parsing fails).
+pub fn hayro_page_count(pdf_bytes: &[u8]) -> usize {
+    Pdf::new(Arc::new(pdf_bytes.to_vec()))
+        .map(|p| p.pages().len())
+        .unwrap_or(1)
+}
+
 /// Rasterizes one or all pages of a PDF byte buffer into encoded PNG or JPEG images.
 pub fn rasterize_pdf_pages(
     pdf_bytes: Vec<u8>,

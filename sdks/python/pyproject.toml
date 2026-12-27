@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wkrs"
+version = "0.6.0"
+description = "Zero-dependency Python 3.9+ SDK for wkhtmltopdf-rust (wkrs) — pure-Rust HTML/CSS to vector PDF and PNG/JPEG rendering engine"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MITNC-1.0" }
+dependencies = []
+keywords = [
+    "wkrs",
+    "wkhtmltopdf",
+    "wkhtmltoimage",
+    "html-to-pdf",
+    "pdf",
+    "html-to-image",
+    "rust",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Printing",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/strugglerx/wkhtmltopdf-rust"
+Repository = "https://github.com/strugglerx/wkhtmltopdf-rust"
+Issues = "https://github.com/strugglerx/wkhtmltopdf-rust/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["wkrs*"]
+
+[tool.setuptools.package-data]
+wkrs = ["py.typed"]

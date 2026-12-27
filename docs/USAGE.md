@@ -25,6 +25,9 @@ make size
 make install
 # equivalent: cargo install --path crates/wkrs-cli --bin wkrs --force
 
+# Or install via Homebrew Formula (macOS & Linux)
+brew install --formula ./Formula/wkrs.rb
+
 # Render the full showcase report (cover + TOC + headers/footers + back cover)
 make demo
 ```
@@ -168,11 +171,12 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--wait-for-selector <CSS>` | — | Wait until a CSS selector appears before extracting DOM in `--engine cdp` mode |
 | `--wait-ms <MS>` | `500` | Additional settle delay in milliseconds in `--engine cdp` mode |
 
-### HTTP Service
+### HTTP & MCP Services
 
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--serve` | `false` | Run as a persistent Axum HTTP rendering server instead of one-shot CLI conversion |
+| `--mcp` | `false` | Run as a stdio JSON-RPC 2.0 MCP server (`2024-11-05`) for AI clients (conflicts with `--serve`) |
 | `--host <HOST>` | `127.0.0.1` | TCP bind address for `--serve` |
 | `--port <PORT>` | `8080` | TCP bind port for `--serve` |
 
@@ -581,10 +585,31 @@ curl -X POST http://127.0.0.1:8080/render-image \
   -o snapshot.jpg
 ```
 
+### MCP Server (`wkrs --mcp`)
+
+Start `wkrs --mcp` as a newline-delimited JSON-RPC 2.0 stdio MCP server (`2024-11-05`; all logs go strictly to `stderr`). Configure in **Cursor**, **Antigravity**, or **Claude Desktop**:
+
+```json
+{
+  "mcpServers": {
+    "wkrs": {
+      "command": "wkrs",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Exposed MCP tools:
+- `render_pdf` — renders `html` or `url` to `output_path` with full cover/TOC/chrome/watermark/metadata/CDP support; returns `{ path, bytes, pages, elapsed_ms }`.
+- `render_image` — renders `html` or `url` to PNG/JPEG at `output_path` (supports `dpi`, `quality`, `long_image`, `page`, thermal presets); returns `{ paths, bytes, pages, elapsed_ms }`.
+- `get_capabilities` — returns supported page sizes, thermal/label presets, 5 TOC themes, template variables, output formats, and engine modes.
+
 ### Official SDKs
 
 - **Go SDK**: [`sdks/go/`](../sdks/go/README.md) (`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, pure stdlib)
-- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.5.1`, zero runtime deps)
+- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.6.0`, zero runtime deps)
+- **Python 3.9+ SDK**: [`sdks/python/`](../sdks/python/README.md) (`pip install -e ./sdks/python`, Python 3.9+, zero third-party deps)
 
 #### Mode 1: Raw HTML (`Content-Type: text/html`, default)
 

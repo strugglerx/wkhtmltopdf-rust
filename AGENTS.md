@@ -77,6 +77,7 @@ crates/
 - **SDK Parity**: Every new CLI / `POST /render` / `POST /render-image` option must be mirrored in:
   - `sdks/go/` (`module github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, **zero third-party deps**).
   - `sdks/java/` (`io.github.wkrs:wkrs-java-sdk`, Java 11+, **zero runtime deps**, JUnit 5 test scope only).
+  - `sdks/python/` (`wkrs`, Python 3.9+, **zero third-party deps**, stdlib `unittest` tests).
 - **Bilingual Docs & Visual Previews**: Keep `README.md`, `README_ZH.md`, `docs/USAGE.md`, `docs/USAGE_ZH.md`, `docs/WASM_GUIDE.md`, `docs/WASM_GUIDE_ZH.md`, `CHANGELOG.md`, `Makefile`, and `docs/assets/` (`preview_*.jpg`, `architecture.svg`, `benchmark.svg`) in sync with code changes.
 - **No Raw `unknown` Triples in User-Facing Docs**: Never expose raw Rust/LLVM target triples containing `unknown` (e.g., `wasm32-unknown-unknown`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`) in user-facing prose, feature lists, or release names — use friendly labels (`Browser WebAssembly` / `WebAssembly (WASM)` / `ARM64 Linux` / `linux-amd64` / `linux-arm64`), reserving raw triples strictly for literal `rustup`/`cargo` CLI commands.
 
@@ -89,6 +90,7 @@ cargo test
 cargo check --target wasm32-unknown-unknown -p wkrs-wasm
 (cd sdks/go && go test ./... && go vet ./...)
 mvn -f sdks/java/pom.xml -B test
+python3 -m unittest discover -s sdks/python/tests -v
 ```
 For any layout, font, TOC, border, image, or overlay change, **always visually inspect** the rendered PDF/JPEG pages (via `read_file` on images/PDFs) before claiming done.
 
@@ -107,7 +109,7 @@ For any layout, font, TOC, border, image, or overlay change, **always visually i
     - `SHA256SUMS.txt`
   - Every release tag `vX.Y.Z` must have a matching `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md` so `release.yml` extracts release notes automatically.
   - **Release Bump & Tagging Workflow** (standard habit for every minor/patch release):
-    1. Sync `version = "X.Y.Z"` across `crates/wkrs-{core,cli,wasm}/Cargo.toml`, `sdks/java/pom.xml`, `sdks/java/README.md`, `README.md`, `README_ZH.md`, `docs/USAGE.md`, and `docs/USAGE_ZH.md` (so `wkrs --version` == Java SDK == Git tag `vX.Y.Z`).
+    1. Sync `version = "X.Y.Z"` across `crates/wkrs-{core,cli,wasm}/Cargo.toml`, `sdks/java/pom.xml`, `sdks/java/README.md`, `sdks/python/pyproject.toml`, `Formula/wkrs.rb`, `README.md`, `README_ZH.md`, `docs/USAGE.md`, and `docs/USAGE_ZH.md` (so `wkrs --version` == Java/Python SDK == Formula == Git tag `vX.Y.Z`).
     2. Prepend `## [X.Y.Z] - YYYY-MM-DD` to `CHANGELOG.md` with concise performance/feature/example highlights.
     3. Run the full Pre-Commit Verification Checklist above (`fmt`, `clippy -D warnings`, `cargo test`, `wasm32` check, Go SDK, Java SDK).
     4. Commit cleanly (`chore(release): prepare vX.Y.Z`), push `origin main`, create annotated tag `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, and `git push origin vX.Y.Z` to trigger `.github/workflows/release.yml`.

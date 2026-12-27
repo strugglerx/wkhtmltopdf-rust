@@ -296,6 +296,10 @@ pub struct Cli {
     #[arg(long = "wait-ms", default_value_t = 500, value_name = "MS")]
     pub wait_ms: u64,
 
+    /// Run as a stdio JSON-RPC 2.0 MCP server (exposes render_pdf, render_image, get_capabilities)
+    #[arg(long, conflicts_with = "serve")]
+    pub mcp: bool,
+
     /// Run as a persistent HTTP rendering server instead of one-shot CLI conversion
     #[arg(long)]
     pub serve: bool,

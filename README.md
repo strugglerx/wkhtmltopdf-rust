@@ -78,7 +78,8 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
 
 - **Zero headless browser**: Compiles to a single standalone native binary (`wkrs`, **~15 MB** stripped LTO with full PDF + PNG/JPEG rasterizer; `15.4 MiB` at v0.1.0, trimmed to `14.4 MiB` in v0.2.x) with fast cold starts and low memory usage.
 - **Image export (`wkhtmltoimage` replacement)**: Pure-Rust PNG & JPEG rasterization (`hayro` + `jpeg-encoder`) supporting `--dpi`, `--quality`, continuous `--long-image`, single `--page`, and `POST /render-image`.
-- **Official Go & Java SDKs**: Zero-dependency stdlib Go SDK ([`sdks/go/`](sdks/go/README.md)) and zero-runtime-dep Java 11+ SDK ([`sdks/java/`](sdks/java/README.md)) covering both HTTP and CLI modes.
+- **Official Go, Java & Python SDKs**: Zero-dependency stdlib Go SDK ([`sdks/go/`](sdks/go/README.md)), zero-runtime-dep Java 11+ SDK ([`sdks/java/`](sdks/java/README.md)), and zero-dependency Python 3.9+ SDK ([`sdks/python/`](sdks/python/README.md)) covering both HTTP and CLI modes.
+- **Native MCP Server (`wkrs --mcp`)**: Built-in stdio Model Context Protocol server (`render_pdf`, `render_image`, `get_capabilities`) for AI coding agents and desktop assistants (Cursor, Antigravity, Claude Desktop).
 - **Modern CSS layout via Blitz**: Parses HTML/CSS with [`blitz-html`](https://crates.io/crates/blitz-html) and [`blitz-dom`](https://crates.io/crates/blitz-dom) (powered by `stylo`, `taffy`, and `parley`) for Flexbox, Grid, CSS `@page` (`size`, `margin`, `:first`), native vector `<svg>` (`krilla-svg` + `usvg`), rounded corners (`border-radius`), forced page breaks (`page-break-before: always` / `break-before: page`), `break-inside: avoid`, and automatic repeating `<thead>` across pages.
 - **Developer & SPA workflows**: Supports Unix `stdin`/`stdout` pipes (`wkrs - -`), `--watch` live reload, PDF metadata (`--pdf-title`/`--pdf-author`/`--pdf-subject`), a production multi-stage `Dockerfile`, and optional `--engine cdp` hybrid mode for dynamic Vue / React / ECharts pages.
 - **Vector PDF & CJK subsetting via Krilla**: Emits crisp, selectable vector PDFs using [`krilla`](https://crates.io/crates/krilla) with shared single-pass font subsetting (including TTF/OTF/TTC collections for CJK text) and real nested PDF outline bookmarks.
@@ -120,6 +121,7 @@ crates/
 │       ├── cli.rs         # clap CLI arguments
 │       ├── fetch.rs       # Pure-Rust rustls HTTP/HTTPS fetcher & same-origin asset hydration
 │       ├── cdp.rs         # Optional --engine cdp Chrome WebSocket SPA/canvas hydrator
+│       ├── mcp.rs         # Native stdio JSON-RPC 2.0 MCP server (wkrs --mcp)
 │       └── server.rs      # Axum HTTP server (GET /health, POST /render, POST /render-image)
 └── wkrs-wasm/             # Browser WebAssembly cdylib (`render_pdf`)
     └── src/
@@ -150,6 +152,9 @@ make size
 # Install wkrs into your Cargo bin directory
 make install
 
+# Install via Homebrew Formula (macOS arm64/amd64 & Linux amd64/arm64)
+brew install --formula ./Formula/wkrs.rb
+
 # Or build & run via Docker (includes built-in SIL OFL 1.1 CJK font)
 docker build -t wkrs .
 docker run --rm -p 8080:8080 wkrs
@@ -169,7 +174,8 @@ Run `make help` to list all available targets (`build`, `release`, `demo`, `demo
 | **Enterprise Overlays** | Tiled diagonal text watermarks (`--watermark*`), transparent PNG official red stamps (`--stamp*`), cross-page paging seals / 骑缝章 (`--paging-seal*`) |
 | **Headers & Footers** | Batched dynamic `--header-html`/`--footer-html` & shorthand 3-column bars (`{{page}}`, `{{total_pages}}`, `{{title}}`, `{{section}}`, `{{date}}`, `[page]`, `[topage]`, `[title]`, `[section]`) |
 | **Image Export** | Pure-Rust PNG/JPEG rasterization (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`) |
-| **Official SDKs** | Go 1.22+ ([`sdks/go/`](sdks/go/README.md), pure stdlib) · Java 11+ ([`sdks/java/`](sdks/java/README.md), zero runtime deps) |
+| **Official SDKs** | Go 1.22+ ([`sdks/go/`](sdks/go/README.md), pure stdlib) · Java 11+ ([`sdks/java/`](sdks/java/README.md), zero runtime deps) · Python 3.9+ ([`sdks/python/`](sdks/python/README.md), pure stdlib) |
+| **AI / MCP Integration** | Native stdio MCP server (`wkrs --mcp`: `render_pdf`, `render_image`, `get_capabilities`) |
 | **Typography & Targets** | System + `--font-dir` recursive TTF/OTF/TTC/OTC discovery, automatic CJK subsetting with ToUnicode CMap, native CLI/HTTP + WebAssembly (`crates/wkrs-wasm`, `5.40 MiB` raw / `2.06 MiB` gzip-9 `.wasm`) |
 
 ## Benchmarks & Stress Test Results
@@ -262,6 +268,7 @@ wkrs [OPTIONS] [INPUT] [OUTPUT]
 | `--wait-for-selector <CSS>` | — | Wait for a CSS selector before extracting DOM in `--engine cdp` mode |
 | `--wait-ms <MS>` | `500` | Extra wait delay in milliseconds in `--engine cdp` mode |
 | `--serve` | `false` | Run as a persistent HTTP rendering server |
+| `--mcp` | `false` | Run as a stdio JSON-RPC 2.0 MCP server (`render_pdf`, `render_image`, `get_capabilities`) |
 | `--host <HOST>` | `127.0.0.1` | Bind host address for `--serve` |
 | `--port <PORT>` | `8080` | Bind TCP port for `--serve` |
 
@@ -366,10 +373,26 @@ curl -X POST http://127.0.0.1:8080/render-image \
   -o out.png
 ```
 
+## MCP Server (`wkrs --mcp`)
+
+`wkrs` ships a built-in zero-dependency stdio **Model Context Protocol (MCP)** server (`2024-11-05`) exposing `render_pdf`, `render_image`, and `get_capabilities`. Add it directly to **Cursor**, **Antigravity**, or **Claude Desktop**:
+
+```json
+{
+  "mcpServers": {
+    "wkrs": {
+      "command": "wkrs",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
 ## Official SDKs
 
 - **Go SDK (`sdks/go/`)** — pure stdlib (`go 1.22`, `github.com/strugglerx/wkhtmltopdf-rust/sdks/go`), supports `HTTPClient` (`RenderPDF`, `RenderImage`, `Health`) and `CLIClient`. See [sdks/go/README.md](sdks/go/README.md).
-- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.5.1`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
+- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.6.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
+- **Python 3.9+ SDK (`sdks/python/`)** — pure stdlib (`pip install -e ./sdks/python`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/python/README.md](sdks/python/README.md).
 
 ```go
 // Go (HTTP)
@@ -381,6 +404,13 @@ png, err := c.RenderImage(ctx, wkrs.ImageOptions{HTML: html, Format: wkrs.ImageF
 // Java (HTTP)
 WkrsClient client = new WkrsHttpClient("http://127.0.0.1:8080");
 byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
+```
+
+```python
+# Python (HTTP)
+from wkrs import RenderOptions, WkrsHttpClient
+client = WkrsHttpClient("http://127.0.0.1:8080")
+pdf = client.render_pdf(RenderOptions(html="<h1>Report</h1>", toc=True))
 ```
 
 ## Roadmap
@@ -400,7 +430,8 @@ byte[] pdf = client.renderPdf(RenderRequest.builder(html).toc(true).build());
 - [x] Enterprise overlays (`--watermark`, `--stamp`, `--paging-seal` / 骑缝章) & mixed Portrait/Landscape sections
 - [x] Cargo Workspace (`wkrs-core`, `wkrs-cli`, `wkrs-wasm`) with Browser WebAssembly (WASM) & [`examples/wasm-demo/`](examples/wasm-demo/README.md)
 - [x] Pure-Rust PNG/JPEG image export (`--format`, `--dpi`, `--quality`, `--long-image`, `--page`, `POST /render-image`)
-- [x] Zero-dep Go SDK ([`sdks/go/`](sdks/go/README.md)) & Java 11+ SDK ([`sdks/java/`](sdks/java/README.md))
+- [x] Zero-dep Go SDK ([`sdks/go/`](sdks/go/README.md)), Java 11+ SDK ([`sdks/java/`](sdks/java/README.md)) & Python 3.9+ SDK ([`sdks/python/`](sdks/python/README.md))
+- [x] Native stdio MCP server (`wkrs --mcp`) & Homebrew formula ([`Formula/wkrs.rb`](Formula/wkrs.rb))
 - [x] Custom `--page-width`/`--page-height` & thermal receipt/label presets (`58mm`, `80mm`, `100x180`, 203 DPI `--long-image`)
 - [x] Direct HTTP/HTTPS URL input, custom auth headers/cookies with same-origin isolation & remote CSS/image hydration
 - [x] CSS `@page` rules (`size`, `margin`, `:first`) & native vector `<svg>` (`krilla-svg` + `usvg`)
