@@ -15,9 +15,10 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow, bail};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use tokio::sync::Mutex;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 /// Options controlling optional `--engine cdp` JavaScript hydration.
 #[derive(Debug, Clone)]
@@ -60,6 +61,117 @@ impl Drop for BrowserGuard {
     }
 }
 
+struct PersistentBrowser {
+    guard: BrowserGuard,
+    ws_url: String,
+}
+
+impl PersistentBrowser {
+    fn is_alive(&mut self) -> bool {
+        self.guard
+            .child
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    }
+}
+
+/// Reusable persistent headless browser pool for `--serve` HTTP mode.
+///
+/// Lazily launches one local Chrome/Chromium process on first `engine: "cdp"` request,
+/// reuses its WebSocket endpoint across subsequent requests (automatically respawning once
+/// if the child exited or WebSocket connection fails), isolates every request inside its
+/// own tab (`Target.createTarget` -> `Target.closeTarget`), and kills the spawned browser
+/// cleanly by exact child PID on drop.
+#[derive(Default)]
+pub struct SharedCdpPool {
+    inner: Mutex<Option<PersistentBrowser>>,
+}
+
+impl SharedCdpPool {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Hydrates HTML via the shared browser (or an explicit `opts.cdp_url` if provided).
+    pub async fn render(
+        &self,
+        target_url: Option<&str>,
+        raw_html: Option<&str>,
+        opts: &CdpOptions,
+    ) -> Result<String> {
+        if target_url.is_none() && raw_html.is_none() {
+            bail!("CDP engine requires either a target URL or raw HTML input");
+        }
+        if opts
+            .cdp_url
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty())
+        {
+            return render_via_cdp(target_url, raw_html, opts).await;
+        }
+
+        let timeout = Duration::from_secs(opts.timeout_secs.max(1));
+        let (ws_url, reused) = self.ensure_browser_ws(timeout).await?;
+
+        match render_with_ws_endpoint(&ws_url, target_url, raw_html, opts, timeout).await {
+            Ok(html) => Ok(html),
+            Err(CdpRunError::Connect(err)) if reused => {
+                warn!(error = %err, "persistent CDP browser connection failed; respawning once");
+                self.reset_browser().await;
+                let (fresh_ws, _) = self.ensure_browser_ws(timeout).await?;
+                render_with_ws_endpoint(&fresh_ws, target_url, raw_html, opts, timeout)
+                    .await
+                    .map_err(CdpRunError::into_anyhow)
+            }
+            Err(err) => Err(err.into_anyhow()),
+        }
+    }
+
+    /// Returns `(ws_url, was_reused)`.
+    async fn ensure_browser_ws(&self, timeout: Duration) -> Result<(String, bool)> {
+        let mut guard = self.inner.lock().await;
+        if let Some(browser) = guard.as_mut() {
+            if browser.is_alive() {
+                return Ok((browser.ws_url.clone(), true));
+            }
+            warn!("persistent CDP browser exited unexpectedly; respawning");
+            *guard = None;
+        }
+
+        let (child_guard, ws_url) = launch_local_browser(timeout).await?;
+        let ret = ws_url.clone();
+        *guard = Some(PersistentBrowser {
+            guard: child_guard,
+            ws_url,
+        });
+        Ok((ret, false))
+    }
+
+    async fn reset_browser(&self) {
+        let mut guard = self.inner.lock().await;
+        *guard = None;
+    }
+
+    #[cfg(test)]
+    async fn is_launched(&self) -> bool {
+        self.inner.lock().await.is_some()
+    }
+}
+
+enum CdpRunError {
+    Connect(anyhow::Error),
+    Other(anyhow::Error),
+}
+
+impl CdpRunError {
+    fn into_anyhow(self) -> anyhow::Error {
+        match self {
+            Self::Connect(e) | Self::Other(e) => e,
+        }
+    }
+}
+
 /// JS snippet executed after page load to freeze `<canvas>` drawings (ECharts/Chart.js)
 /// into inline PNG `<img>` tags and serialize the hydrated DOM.
 const HYDRATE_AND_EXTRACT_JS: &str = r#"(() => {
@@ -82,7 +194,8 @@ const HYDRATE_AND_EXTRACT_JS: &str = r#"(() => {
   return '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
 })()"#;
 
-/// Hydrates either a remote `target_url` or raw `raw_html` via CDP and returns final HTML.
+/// Hydrates either a remote `target_url` or raw `raw_html` via a one-shot CDP session
+/// (spawning and destroying a temporary browser if `opts.cdp_url` is omitted).
 pub async fn render_via_cdp(
     target_url: Option<&str>,
     raw_html: Option<&str>,
@@ -111,17 +224,31 @@ pub async fn render_via_cdp(
         ws_url
     };
 
-    debug!(ws = %ws_endpoint, "connecting to CDP WebSocket");
-    let (mut ws, _) = tokio::time::timeout(timeout, connect_async(&ws_endpoint))
+    render_with_ws_endpoint(&ws_endpoint, target_url, raw_html, opts, timeout)
         .await
-        .context("timed out connecting to CDP WebSocket")?
-        .with_context(|| format!("failed to connect to CDP WebSocket at {ws_endpoint}"))?;
+        .map_err(CdpRunError::into_anyhow)
+}
+
+async fn render_with_ws_endpoint(
+    ws_endpoint: &str,
+    target_url: Option<&str>,
+    raw_html: Option<&str>,
+    opts: &CdpOptions,
+    timeout: Duration,
+) -> std::result::Result<String, CdpRunError> {
+    debug!(ws = %ws_endpoint, "connecting to CDP WebSocket");
+    let (mut ws, _) = tokio::time::timeout(timeout, connect_async(ws_endpoint))
+        .await
+        .context("timed out connecting to CDP WebSocket")
+        .map_err(CdpRunError::Connect)?
+        .with_context(|| format!("failed to connect to CDP WebSocket at {ws_endpoint}"))
+        .map_err(CdpRunError::Connect)?;
 
     let mut next_id: u64 = 1;
 
     // Determine whether we are talking to a browser-level endpoint (need Target.createTarget)
     // or directly to a page-level WebSocket endpoint.
-    let session_id = if ws_endpoint.contains("/devtools/browser/") {
+    let (target_id, session_id) = if ws_endpoint.contains("/devtools/browser/") {
         let target_res = cdp_call(
             &mut ws,
             &mut next_id,
@@ -130,60 +257,105 @@ pub async fn render_via_cdp(
             json!({ "url": "about:blank" }),
             timeout,
         )
-        .await?;
-        let target_id = target_res
+        .await
+        .map_err(CdpRunError::Other)?;
+        let tid = target_res
             .get("targetId")
             .and_then(Value::as_str)
-            .ok_or_else(|| anyhow!("CDP Target.createTarget missing targetId"))?
+            .ok_or_else(|| CdpRunError::Other(anyhow!("CDP Target.createTarget missing targetId")))?
             .to_string();
-        let attach_res = cdp_call(
+        let attach_res = match cdp_call(
             &mut ws,
             &mut next_id,
             None,
             "Target.attachToTarget",
-            json!({ "targetId": target_id, "flatten": true }),
+            json!({ "targetId": tid, "flatten": true }),
             timeout,
         )
-        .await?;
-        Some(
-            attach_res
-                .get("sessionId")
-                .and_then(Value::as_str)
-                .ok_or_else(|| anyhow!("CDP Target.attachToTarget missing sessionId"))?
-                .to_string(),
-        )
+        .await
+        {
+            Ok(v) => v,
+            Err(err) => {
+                let _ = cdp_call(
+                    &mut ws,
+                    &mut next_id,
+                    None,
+                    "Target.closeTarget",
+                    json!({ "targetId": tid }),
+                    Duration::from_secs(3),
+                )
+                .await;
+                return Err(CdpRunError::Other(err));
+            }
+        };
+        let sid = match attach_res.get("sessionId").and_then(Value::as_str) {
+            Some(s) => s.to_string(),
+            None => {
+                let _ = cdp_call(
+                    &mut ws,
+                    &mut next_id,
+                    None,
+                    "Target.closeTarget",
+                    json!({ "targetId": tid }),
+                    Duration::from_secs(3),
+                )
+                .await;
+                return Err(CdpRunError::Other(anyhow!(
+                    "CDP Target.attachToTarget missing sessionId"
+                )));
+            }
+        };
+        (Some(tid), Some(sid))
     } else {
-        None
+        (None, None)
     };
 
-    let sid = session_id.as_deref();
-    cdp_call(
+    let render_res = hydrate_on_session(
         &mut ws,
         &mut next_id,
-        sid,
-        "Page.enable",
-        json!({}),
+        session_id.as_deref(),
+        target_url,
+        raw_html,
+        opts,
         timeout,
     )
-    .await?;
-    cdp_call(
-        &mut ws,
-        &mut next_id,
-        sid,
-        "Runtime.enable",
-        json!({}),
-        timeout,
-    )
-    .await?;
-    cdp_call(
-        &mut ws,
-        &mut next_id,
-        sid,
-        "Network.enable",
-        json!({}),
-        timeout,
-    )
-    .await?;
+    .await;
+
+    // ALWAYS close the created tab even if navigation, selector wait, or evaluation failed.
+    if let Some(tid) = target_id {
+        let _ = cdp_call(
+            &mut ws,
+            &mut next_id,
+            None,
+            "Target.closeTarget",
+            json!({ "targetId": tid }),
+            Duration::from_secs(3),
+        )
+        .await;
+    }
+
+    let _ = ws.close(None).await;
+    render_res.map_err(CdpRunError::Other)
+}
+
+async fn hydrate_on_session<S>(
+    ws: &mut S,
+    next_id: &mut u64,
+    sid: Option<&str>,
+    target_url: Option<&str>,
+    raw_html: Option<&str>,
+    opts: &CdpOptions,
+    timeout: Duration,
+) -> Result<String>
+where
+    S: SinkExt<Message>
+        + StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+        + Unpin,
+    S::Error: std::fmt::Display,
+{
+    cdp_call(ws, next_id, sid, "Page.enable", json!({}), timeout).await?;
+    cdp_call(ws, next_id, sid, "Runtime.enable", json!({}), timeout).await?;
+    cdp_call(ws, next_id, sid, "Network.enable", json!({}), timeout).await?;
 
     if !opts.extra_headers.is_empty() {
         let mut header_obj = serde_json::Map::new();
@@ -191,8 +363,8 @@ pub async fn render_via_cdp(
             header_obj.insert(k.clone(), Value::String(v.clone()));
         }
         cdp_call(
-            &mut ws,
-            &mut next_id,
+            ws,
+            next_id,
             sid,
             "Network.setExtraHTTPHeaders",
             json!({ "headers": header_obj }),
@@ -203,8 +375,8 @@ pub async fn render_via_cdp(
 
     if let Some(url) = target_url {
         cdp_call(
-            &mut ws,
-            &mut next_id,
+            ws,
+            next_id,
             sid,
             "Page.navigate",
             json!({ "url": url }),
@@ -212,22 +384,14 @@ pub async fn render_via_cdp(
         )
         .await?;
     } else if let Some(html) = raw_html {
-        let tree_res = cdp_call(
-            &mut ws,
-            &mut next_id,
-            sid,
-            "Page.getFrameTree",
-            json!({}),
-            timeout,
-        )
-        .await?;
+        let tree_res = cdp_call(ws, next_id, sid, "Page.getFrameTree", json!({}), timeout).await?;
         let frame_id = tree_res
             .pointer("/frameTree/frame/id")
             .and_then(Value::as_str)
             .ok_or_else(|| anyhow!("CDP Page.getFrameTree missing frame.id"))?;
         cdp_call(
-            &mut ws,
-            &mut next_id,
+            ws,
+            next_id,
             sid,
             "Page.setDocumentContent",
             json!({ "frameId": frame_id, "html": html }),
@@ -243,8 +407,8 @@ pub async fn render_via_cdp(
             break;
         }
         let state = eval_string(
-            &mut ws,
-            &mut next_id,
+            ws,
+            next_id,
             sid,
             "document.readyState",
             Duration::from_secs(5),
@@ -267,15 +431,9 @@ pub async fn render_via_cdp(
         let escaped = serde_json::to_string(selector)?;
         let check_js = format!("Boolean(document.querySelector({escaped})) ? '1' : '0'");
         loop {
-            let found = eval_string(
-                &mut ws,
-                &mut next_id,
-                sid,
-                &check_js,
-                Duration::from_secs(5),
-            )
-            .await
-            .unwrap_or_default();
+            let found = eval_string(ws, next_id, sid, &check_js, Duration::from_secs(5))
+                .await
+                .unwrap_or_default();
             if found == "1" {
                 break;
             }
@@ -290,9 +448,7 @@ pub async fn render_via_cdp(
         tokio::time::sleep(Duration::from_millis(opts.wait_ms)).await;
     }
 
-    let html = eval_string(&mut ws, &mut next_id, sid, HYDRATE_AND_EXTRACT_JS, timeout).await?;
-    let _ = ws.close(None).await;
-    Ok(html)
+    eval_string(ws, next_id, sid, HYDRATE_AND_EXTRACT_JS, timeout).await
 }
 
 async fn resolve_ws_endpoint(url: &str) -> Result<String> {
@@ -512,6 +668,11 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use tokio::net::TcpListener;
+    use tokio_tungstenite::accept_async;
+
     use super::*;
 
     #[test]
@@ -520,5 +681,75 @@ mod tests {
         assert!(opts.cdp_url.is_none());
         assert_eq!(opts.wait_ms, 500);
         assert_eq!(opts.timeout_secs, 30);
+    }
+
+    #[tokio::test]
+    async fn cdp_pool_is_lazy_and_always_closes_target_tab() {
+        let pool = SharedCdpPool::new();
+        assert!(!pool.is_launched().await);
+
+        let methods_seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen_clone = Arc::clone(&methods_seen);
+
+        // Mock browser-level CDP WebSocket server returning an error on Runtime.evaluate
+        // to prove Target.closeTarget still executes on failure.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = accept_async(stream).await.unwrap();
+            while let Some(Ok(Message::Text(text))) = ws.next().await {
+                let req: Value = serde_json::from_str(&text).unwrap();
+                let id = req["id"].clone();
+                let method = req["method"].as_str().unwrap().to_string();
+                seen_clone.lock().unwrap().push(method.clone());
+
+                let reply = match method.as_str() {
+                    "Target.createTarget" => {
+                        json!({"id": id, "result": {"targetId": "tab-42"}})
+                    }
+                    "Target.attachToTarget" => {
+                        json!({"id": id, "result": {"sessionId": "sess-99"}})
+                    }
+                    "Page.getFrameTree" => {
+                        json!({"id": id, "result": {"frameTree": {"frame": {"id": "f1"}}}})
+                    }
+                    "Runtime.evaluate" => {
+                        json!({"id": id, "error": {"code": -32000, "message": "boom"}})
+                    }
+                    "Target.closeTarget" => {
+                        json!({"id": id, "result": {"success": true}})
+                    }
+                    _ => json!({"id": id, "result": {}}),
+                };
+                if ws
+                    .send(Message::Text(reply.to_string().into()))
+                    .await
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+
+        let opts = CdpOptions {
+            cdp_url: Some(format!("ws://{addr}/devtools/browser/mock")),
+            wait_for_selector: Some("#ready".into()),
+            wait_ms: 0,
+            extra_headers: Vec::new(),
+            timeout_secs: 2,
+        };
+        let err = pool.render(None, Some("<p>hi</p>"), &opts).await;
+        assert!(err.is_err(), "expected selector timeout error");
+
+        let seen = methods_seen.lock().unwrap().clone();
+        assert!(
+            seen.iter().any(|m| m == "Target.createTarget"),
+            "expected Target.createTarget in {seen:?}"
+        );
+        assert!(
+            seen.iter().any(|m| m == "Target.closeTarget"),
+            "expected Target.closeTarget cleanup even on failure in {seen:?}"
+        );
     }
 }

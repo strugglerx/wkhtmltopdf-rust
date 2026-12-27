@@ -153,6 +153,16 @@ jobs:
           sha256sum wkrs-*.tar.gz wkrs-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Generate Homebrew formula with release SHA256s
+        shell: bash
+        run: |
+          python3 scripts/update_formula.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --sums artifacts/SHA256SUMS.txt \
+            --formula Formula/wkrs.rb \
+            --out artifacts/wkrs.rb
+          ruby -c artifacts/wkrs.rb
+
       - name: Build release notes from CHANGELOG.md
         shell: bash
         env:
@@ -187,6 +197,7 @@ jobs:
           | **macOS Intel** | `wkrs-{tag}-macos-amd64.tar.gz` | Native `wkrs` CLI + HTTP server (`x86_64`) |
           | **Windows x86_64** | `wkrs-{tag}-windows-amd64.zip` | Native `wkrs.exe` CLI + HTTP server |
           | **Browser WebAssembly** | `wkrs-{tag}-wasm.tar.gz` | `crates/wkrs-wasm/pkg/` ES module bundle |
+          | **Homebrew Formula** | `wkrs.rb` | Ready-to-install formula with verified SHA-256 checksums |
           | **Checksums** | `SHA256SUMS.txt` | SHA-256 verification for all archives |
 
           ### Quick Start
@@ -223,4 +234,5 @@ jobs:
           files: |
             artifacts/wkrs-*.tar.gz
             artifacts/wkrs-*.zip
+            artifacts/wkrs.rb
             artifacts/SHA256SUMS.txt

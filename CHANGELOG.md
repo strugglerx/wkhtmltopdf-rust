@@ -2,6 +2,14 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.6.1] - 2026-12-27
+
+### Added & Improved
+- **Persistent CDP Browser Reuse in `--serve` Mode (`crates/wkrs-cli/src/{cdp,server}.rs`)**: Added `SharedCdpPool` in `AppState` so `engine: "cdp"` requests lazily launch Chrome once, reuse the warm WebSocket across subsequent requests (auto-respawning if disconnected), open an isolated tab per request (`Target.createTarget`), always close the tab (`Target.closeTarget`) on completion or error, and terminate the child PID cleanly on server shutdown.
+- **Automated Homebrew Formula SHA256 Sync (`scripts/update_formula.py` + `.github/workflows/release.yml`)**: Automatically populates `version` and all 4 platform SHA-256 checksums (`macos-arm64`, `macos-amd64`, `linux-arm64`, `linux-amd64`) from `SHA256SUMS.txt` and publishes a ready-to-install `wkrs.rb` asset alongside every GitHub Release.
+- **Electronic Filing Receipt & Promo Poster Showcases**: Added `examples/receipt_ack.html` (`make demo-ack`, `docs/assets/preview_receipt_ack.jpg` with official red seal & vector QR) and `examples/poster_promo.html` (`make demo-poster`, `docs/assets/preview_poster.jpg` with inline SVG gradient wave backdrop & Flexbox cards).
+- **Version `0.6.1` Sync**: Updated workspace crates, Java SDK (`sdks/java/`), Python SDK (`sdks/python/`), and `Formula/wkrs.rb` to `0.6.1`.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>电子备案回执单</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 18mm 18mm 18mm 18mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      color: #1f2937;
+      font-size: 12.5px;
+      line-height: 1.65;
+      background: #ffffff;
+    }
+    .doc-frame {
+      border: 1.5px solid #e5e7eb;
+      border-radius: 6px;
+      padding: 24px 26px 20px 26px;
+      min-height: 910px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .top-bar {
+      border-bottom: 2.5px solid #b91c1c;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+    .org-line {
+      font-size: 12px;
+      color: #991b1b;
+      letter-spacing: 2px;
+      margin-bottom: 4px;
+    }
+    .doc-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      color: #b91c1c;
+      letter-spacing: 4px;
+    }
+    .meta-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 5px;
+      padding: 9px 14px;
+      margin-bottom: 18px;
+      font-size: 12px;
+    }
+    .meta-id {
+      font-weight: 700;
+      color: #7f1d1d;
+    }
+    .status-pill {
+      display: inline-block;
+      background: #15803d;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 12px;
+    }
+    .section-heading {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #111827;
+      border-left: 3.5px solid #b91c1c;
+      padding-left: 9px;
+      margin: 0 0 10px 0;
+    }
+    table.info-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+      font-size: 12px;
+    }
+    table.info-grid th,
+    table.info-grid td {
+      border: 1px solid #d1d5db;
+      padding: 8px 11px;
+      text-align: left;
+      vertical-align: middle;
+    }
+    table.info-grid th {
+      width: 22%;
+      background: #f9fafb;
+      color: #374151;
+      font-weight: 700;
+    }
+    table.info-grid td {
+      width: 28%;
+      color: #111827;
+    }
+    .notice-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 11.8px;
+      color: #334155;
+    }
+    .notice-box p {
+      margin: 0 0 6px 0;
+    }
+    .notice-box p:last-child {
+      margin-bottom: 0;
+    }
+    .sign-area {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px dashed #cbd5e1;
+      padding: 18px 0 36px 0;
+      margin-top: 8px;
+    }
+    .qr-block {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 52%;
+    }
+    .qr-caption {
+      font-size: 11px;
+      color: #4b5563;
+      line-height: 1.55;
+    }
+    .qr-title {
+      color: #111827;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .qr-meta {
+      font-size: 11px;
+      color: #4b5563;
+    }
+    .stamp-block {
+      width: 45%;
+      text-align: left;
+      padding: 12px 14px 20px 14px;
+      border: 1px dashed #e5e7eb;
+      border-radius: 6px;
+      background: #fffdfb;
+      min-height: 142px;
+    }
+    .stamp-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 6px;
+    }
+    .stamp-line {
+      font-size: 11.5px;
+      color: #4b5563;
+      margin-bottom: 4px;
+    }
+    .footnote {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 10.5px;
+      color: #9ca3af;
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-frame">
+    <div>
+      <div class="top-bar">
+        <div class="org-line">企业数字化政务与合规备案服务中心</div>
+        <h1 class="doc-title">电子备案回执单</h1>
+      </div>
+
+      <div class="meta-strip">
+        <span class="meta-id">回执编号：BA-2026-SC-089412</span>
+        <span>签发日期：2026 年 12 月 27 日</span>
+        <span class="status-pill">已核验通过</span>
+      </div>
+
+      <h2 class="section-heading">一、备案主体与事项信息</h2>
+      <table class="info-grid">
+        <tbody>
+          <tr>
+            <th>申请单位</th>
+            <td>星辰架构技术有限公司</td>
+            <th>统一社会信用代码</th>
+            <td>91510100MA6WKRS09X</td>
+          </tr>
+          <tr>
+            <th>备案事项</th>
+            <td>电子签章与文档归档系统上线备案</td>
+            <th>业务类别</th>
+            <td>信创合规 · 电子凭证归档</td>
+          </tr>
+          <tr>
+            <th>法定代表人</th>
+            <td>沈墨白</td>
+            <th>经办联系人</th>
+            <td>林致远（138-0013-2026）</td>
+          </tr>
+          <tr>
+            <th>受理时间</th>
+            <td>2026-12-26 14:20:08</td>
+            <th>核验完成时间</th>
+            <td>2026-12-27 09:15:33</td>
+          </tr>
+          <tr>
+            <th>系统版本</th>
+            <td>wkhtmltopdf-rust (wkrs) v0.6.1</td>
+            <th>归档有效期</th>
+            <td>2026-12-27 至 2029-12-26</td>
+          </tr>
+          <tr>
+            <th>材料摘要</th>
+            <td colspan="3">已提交《系统架构说明》《信创适配测试报告》《电子印章权限管理制度》共 3 份核心材料，形式审查与哈希存证均已通过。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 class="section-heading">二、核验结论与留存须知</h2>
+      <div class="notice-box">
+        <p>1. 本回执由纯 Rust 矢量排版引擎 <strong>wkrs</strong> 自动生成并加盖透明电子业务专用章，与纸质盖章回执具有同等核验效力。</p>
+        <p>2. 申请单位可凭本回执编号或扫描下方矢量验真二维码，在备案核验平台实时查验当前状态与材料存证指纹。</p>
+        <p>3. 如备案主体名称、系统部署边界或电子签章管理责任人发生变更，请在变更后 15 个工作日内办理更新备案。</p>
+      </div>
+    </div>
+
+    <div>
+      <div class="sign-area">
+        <div class="qr-block">
+          <svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 21 21">
+            <rect width="21" height="21" fill="#ffffff"/>
+            <rect x="0" y="0" width="7" height="7" fill="#111827"/>
+            <rect x="1" y="1" width="5" height="5" fill="#ffffff"/>
+            <rect x="2" y="2" width="3" height="3" fill="#111827"/>
+            <rect x="14" y="0" width="7" height="7" fill="#111827"/>
+            <rect x="15" y="1" width="5" height="5" fill="#ffffff"/>
+            <rect x="16" y="2" width="3" height="3" fill="#111827"/>
+            <rect x="0" y="14" width="7" height="7" fill="#111827"/>
+            <rect x="1" y="15" width="5" height="5" fill="#ffffff"/>
+            <rect x="2" y="16" width="3" height="3" fill="#111827"/>
+            <rect x="8" y="1" width="2" height="2" fill="#111827"/>
+            <rect x="11" y="2" width="2" height="1" fill="#111827"/>
+            <rect x="9" y="4" width="3" height="2" fill="#111827"/>
+            <rect x="1" y="8" width="2" height="2" fill="#111827"/>
+            <rect x="4" y="9" width="3" height="2" fill="#111827"/>
+            <rect x="8" y="8" width="5" height="5" fill="#b91c1c"/>
+            <rect x="9" y="9" width="3" height="3" fill="#ffffff"/>
+            <rect x="10" y="10" width="1" height="1" fill="#b91c1c"/>
+            <rect x="14" y="8" width="2" height="3" fill="#111827"/>
+            <rect x="18" y="9" width="3" height="2" fill="#111827"/>
+            <rect x="2" y="11" width="2" height="2" fill="#111827"/>
+            <rect x="15" y="12" width="3" height="2" fill="#111827"/>
+            <rect x="8" y="14" width="2" height="3" fill="#111827"/>
+            <rect x="11" y="15" width="3" height="2" fill="#111827"/>
+            <rect x="16" y="15" width="2" height="2" fill="#111827"/>
+            <rect x="19" y="14" width="2" height="4" fill="#111827"/>
+            <rect x="9" y="18" width="4" height="2" fill="#111827"/>
+            <rect x="14" y="18" width="3" height="3" fill="#111827"/>
+            <rect x="18" y="19" width="3" height="2" fill="#111827"/>
+          </svg>
+          <div class="qr-caption">
+            <div class="qr-title">在线矢量验真码</div>
+            <div class="qr-meta">存证摘要：SHA256-9F4A…E21C</div>
+            <div class="qr-meta">扫码核验回执真伪与签章状态</div>
+          </div>
+        </div>
+
+        <div class="stamp-block">
+          <div class="stamp-title">受理与核验机构（电子签章）</div>
+          <div class="stamp-line">核验单位：星辰架构技术有限公司</div>
+          <div class="stamp-line">复核编号：CHK-20261227-09</div>
+          <div class="stamp-line">落章日期：2026 年 12 月 27 日</div>
+        </div>
+      </div>
+
+      <div class="footnote">本凭证由 wkrs 原生矢量排版引擎签发 · 支持任意倍率缩放与 PDF 文本检索</div>
+    </div>
+  </div>
+</body>
+</html>

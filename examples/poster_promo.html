@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>wkrs 活动长图海报</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    }
+    .poster {
+      width: 100%;
+      background: #0f172a;
+    }
+    .hero-wrap {
+      width: 100%;
+      line-height: 0;
+    }
+    .hero-wrap svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .content {
+      padding: 16px 20px 22px 20px;
+    }
+    .pill-row {
+      display: flex;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 14px;
+      font-size: 10px;
+      font-weight: 700;
+      background: #1e293b;
+      color: #38bdf8;
+      border: 1px solid #334155;
+    }
+    .pill.green {
+      color: #34d399;
+      background: #064e3b;
+      border-color: #10b981;
+    }
+    .pill.amber {
+      color: #fbbf24;
+      background: #451a03;
+      border-color: #d97706;
+    }
+    .grid-2 {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .card {
+      flex: 1;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px 12px 11px 12px;
+    }
+    .card-kicker {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #38bdf8;
+      margin-bottom: 3px;
+    }
+    .card-val {
+      font-size: 18px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 3px;
+    }
+    .card-desc {
+      font-size: 10px;
+      color: #94a3b8;
+      line-height: 1.45;
+    }
+    .pricing-strip {
+      background: #172554;
+      border: 1px solid #2563eb;
+      border-radius: 10px;
+      padding: 13px 15px;
+      margin: 14px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pricing-left {
+      width: 64%;
+    }
+    .pricing-tag {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #93c5fd;
+      margin-bottom: 2px;
+    }
+    .pricing-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 2px;
+    }
+    .pricing-sub {
+      font-size: 10px;
+      color: #bfdbfe;
+    }
+    .pricing-right {
+      text-align: right;
+    }
+    .price-big {
+      font-size: 22px;
+      font-weight: 700;
+      color: #34d399;
+      line-height: 1.1;
+    }
+    .price-note {
+      font-size: 9.5px;
+      color: #cbd5e1;
+    }
+    .footer-card {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .footer-text {
+      width: 72%;
+    }
+    .footer-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 4px;
+    }
+    .footer-sub {
+      font-size: 10px;
+      color: #94a3b8;
+      line-height: 1.5;
+    }
+    .qr-box {
+      background: #ffffff;
+      padding: 5px;
+      border-radius: 7px;
+      line-height: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="poster">
+    <div class="hero-wrap">
+      <svg xmlns="http://www.w3.org/2000/svg" width="454" height="196" viewBox="0 0 454 196">
+        <defs>
+          <linearGradient id="heroBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1d4ed8"/>
+            <stop offset="52%" stop-color="#4f46e5"/>
+            <stop offset="100%" stop-color="#0f766e"/>
+          </linearGradient>
+          <linearGradient id="waveFill" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="#34d399" stop-opacity="0.18"/>
+          </linearGradient>
+        </defs>
+        <rect width="454" height="196" fill="url(#heroBg)"/>
+        <circle cx="395" cy="36" r="78" fill="#ffffff" fill-opacity="0.08"/>
+        <circle cx="56" cy="176" r="64" fill="#38bdf8" fill-opacity="0.14"/>
+        <path d="M 0 144 C 110 112, 220 176, 340 138 C 392 122, 426 128, 454 140 L 454 196 L 0 196 Z" fill="url(#waveFill)"/>
+        <path d="M 0 166 C 125 140, 260 192, 454 156 L 454 196 L 0 196 Z" fill="#0f172a"/>
+        <rect x="20" y="22" width="138" height="22" rx="11" fill="#0f172a" fill-opacity="0.35"/>
+        <text x="89" y="36.5" text-anchor="middle" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="10.5" font-weight="700" fill="#e0f2fe">WKRS v0.6.1 RELEASE</text>
+        <text x="20" y="82" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="25" font-weight="700" fill="#ffffff">纯 Rust 高速排版引擎</text>
+        <text x="20" y="110" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="13.5" font-weight="600" fill="#e0f2fe">零无头浏览器 · PDF 与长图海报一键生成</text>
+        <text x="20" y="132" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="10.5" fill="#cbd5e1">CLI · Axum HTTP · MCP · Browser WASM · Go / Java / Python SDK</text>
+      </svg>
+    </div>
+
+    <div class="content">
+      <div class="pill-row">
+        <span class="pill">零 Chromium</span>
+        <span class="pill green">22ms 热态渲染</span>
+        <span class="pill amber">原生矢量 SVG</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-kicker">热态 HTTP 延迟</div>
+          <div class="card-val">22.2 ms</div>
+          <div class="card-desc">6 页中文完整报告均值，峰值内存稳定 80 MB</div>
+        </div>
+        <div class="card">
+          <div class="card-kicker">32 页重型压测</div>
+          <div class="card-val">72.2 MB</div>
+          <div class="card-desc">294 行跨页表格 + 14 图仅 153 ms 完成</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-kicker">企业级签章套件</div>
+          <div class="card-val">红章 + 骑缝章</div>
+          <div class="card-desc">透明公章、斜向水印、纵横混排与 Word 目录</div>
+        </div>
+        <div class="card">
+          <div class="card-kicker">浏览器零服务端</div>
+          <div class="card-val">2.06 MiB</div>
+          <div class="card-desc">WASM gzip 体积，内置开源中文字体离线直出</div>
+        </div>
+      </div>
+
+      <div class="pricing-strip">
+        <div class="pricing-left">
+          <div class="pricing-tag">SOURCE-AVAILABLE · MITNC-1.0</div>
+          <div class="pricing-title">全平台预编译发行包 + 多语言 SDK</div>
+          <div class="pricing-sub">Linux x64/ARM64 · macOS · Windows · Docker · Homebrew</div>
+        </div>
+        <div class="pricing-right">
+          <div class="price-big">¥0</div>
+          <div class="price-note">源码可用 · 免费部署</div>
+        </div>
+      </div>
+
+      <div class="footer-card">
+        <div class="footer-text">
+          <div class="footer-title">立即体验纯前端 WASM 演练场</div>
+          <div class="footer-sub">
+            扫码访问 GitHub 仓库与在线演练场<br/>
+            github.com/strugglerx/wkhtmltopdf-rust
+          </div>
+        </div>
+        <div class="qr-box">
+          <svg xmlns="http://www.w3.org/2000/svg" width="66" height="66" viewBox="0 0 21 21">
+            <rect width="21" height="21" fill="#ffffff"/>
+            <rect x="0" y="0" width="7" height="7" fill="#0f172a"/>
+            <rect x="1" y="1" width="5" height="5" fill="#ffffff"/>
+            <rect x="2" y="2" width="3" height="3" fill="#0f172a"/>
+            <rect x="14" y="0" width="7" height="7" fill="#0f172a"/>
+            <rect x="15" y="1" width="5" height="5" fill="#ffffff"/>
+            <rect x="16" y="2" width="3" height="3" fill="#0f172a"/>
+            <rect x="0" y="14" width="7" height="7" fill="#0f172a"/>
+            <rect x="1" y="15" width="5" height="5" fill="#ffffff"/>
+            <rect x="2" y="16" width="3" height="3" fill="#0f172a"/>
+            <rect x="9" y="1" width="3" height="2" fill="#0f172a"/>
+            <rect x="8" y="4" width="2" height="3" fill="#0f172a"/>
+            <rect x="11" y="5" width="2" height="2" fill="#0f172a"/>
+            <rect x="1" y="9" width="3" height="2" fill="#0f172a"/>
+            <rect x="5" y="8" width="2" height="4" fill="#0f172a"/>
+            <rect x="8" y="8" width="5" height="5" fill="#2563eb"/>
+            <rect x="9" y="9" width="3" height="3" fill="#ffffff"/>
+            <rect x="10" y="10" width="1" height="1" fill="#2563eb"/>
+            <rect x="14" y="8" width="3" height="2" fill="#0f172a"/>
+            <rect x="18" y="9" width="3" height="3" fill="#0f172a"/>
+            <rect x="15" y="11" width="2" height="3" fill="#0f172a"/>
+            <rect x="8" y="14" width="3" height="2" fill="#0f172a"/>
+            <rect x="12" y="15" width="2" height="3" fill="#0f172a"/>
+            <rect x="16" y="15" width="3" height="2" fill="#0f172a"/>
+            <rect x="9" y="18" width="3" height="3" fill="#0f172a"/>
+            <rect x="14" y="18" width="4" height="2" fill="#0f172a"/>
+            <rect x="19" y="18" width="2" height="3" fill="#0f172a"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

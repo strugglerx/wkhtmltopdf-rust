@@ -9,7 +9,7 @@ DEMO_FOOTER := examples/footer.html
 DEMO_HTML := examples/demo.html
 DEMO_PDF := examples/demo.pdf
 
-.PHONY: help build release demo demo-image demo-receipt demo-safety stress bench wasm-check wasm-build wasm-demo serve check test fmt lint size install clean
+.PHONY: help build release demo demo-image demo-receipt demo-safety demo-ack demo-poster stress bench wasm-check wasm-build wasm-demo serve check test fmt lint size install clean
 
 help: ## Show this help message
 	@awk 'BEGIN {FS = ":.*##"; printf "Usage:\n  make \033[36m<target>\033[0m\n\nTargets:\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -32,6 +32,12 @@ demo-receipt: release ## Render 80mm POS thermal receipt PNG at 203 DPI
 
 demo-safety: release ## Render Word-style mixed-orientation safety inspection report PDF
 	./$(RELEASE_BIN) --cover examples/safety_cover.html --toc --toc-header-footer --header-html examples/safety_header.html --footer-html examples/safety_footer.html --margin-top 22 --margin-bottom 20 --page-offset 2 examples/safety_report.html examples/safety_inspection_demo.pdf
+
+demo-ack: release ## Render electronic filing receipt with official red stamp
+	./$(RELEASE_BIN) --stamp examples/assets/official_seal.png --stamp-pages 1 --stamp-width 38 --stamp-right 28 --stamp-bottom 32 examples/receipt_ack.html examples/receipt_ack.pdf
+
+demo-poster: release ## Render 120x210mm marketing promo poster long-image JPEG
+	./$(RELEASE_BIN) --page-width 120 --page-height 210 --margin-top 0 --margin-right 0 --margin-bottom 0 --margin-left 0 --long-image --format jpeg --dpi 120 --quality 88 examples/poster_promo.html examples/poster_promo.jpg
 
 stress: release ## Render all 4 real-world stress & enterprise reports
 	./$(RELEASE_BIN) --margin-top 18 --margin-bottom 18 --header-left "wkrs 图文与 Grid 报告" --header-right "{{section}}" --header-line --footer-left "wkrs Image Suite" --footer-right "第 {{page}} 页 / 共 {{total_pages}} 页" --footer-line examples/report_images.html examples/report_images.pdf

@@ -497,7 +497,7 @@ wkrs \
   https://app.internal/dashboard dashboard.pdf
 ```
 
-When `--cdp-url` is omitted under `--engine cdp`, `wkrs` auto-launches a temporary headless Chrome/Chromium instance (cleaned up cleanly by child PID on exit), waits for `--wait-for-selector` + `--wait-ms`, snapshots `<canvas>` elements into inline PNGs, and feeds the hydrated DOM straight into `wkrs-core` so `--cover`, `--toc`, `--watermark`, `--stamp`, and `--paging-seal` all work seamlessly.
+When `--cdp-url` is omitted under `--engine cdp`, `wkrs` auto-launches a headless Chrome/Chromium instance (scoped per invocation in CLI mode, or lazily pooled and reused across requests via `SharedCdpPool` with per-request `Target.createTarget` / guaranteed `Target.closeTarget` tab cleanup in `--serve` HTTP mode, terminating the child PID cleanly on exit), waits for `--wait-for-selector` + `--wait-ms`, snapshots `<canvas>` elements into inline PNGs, and feeds the hydrated DOM straight into `wkrs-core` so `--cover`, `--toc`, `--watermark`, `--stamp`, and `--paging-seal` all work seamlessly.
 
 ### Docker Deployment
 
@@ -608,7 +608,7 @@ Exposed MCP tools:
 ### Official SDKs
 
 - **Go SDK**: [`sdks/go/`](../sdks/go/README.md) (`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, pure stdlib)
-- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.6.0`, zero runtime deps)
+- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.6.1`, zero runtime deps)
 - **Python 3.9+ SDK**: [`sdks/python/`](../sdks/python/README.md) (`pip install -e ./sdks/python`, Python 3.9+, zero third-party deps)
 
 #### Mode 1: Raw HTML (`Content-Type: text/html`, default)

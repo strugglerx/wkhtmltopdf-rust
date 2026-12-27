@@ -15,6 +15,11 @@ sdks/java/target/
 sdks/go/*.test
 sdks/go/coverage.*
 
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
 # Generated example outputs (keep examples/assets/** tracked)
 examples/*.pdf
 examples/*.png

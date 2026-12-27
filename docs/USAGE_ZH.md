@@ -497,7 +497,7 @@ wkrs \
   https://app.internal/dashboard dashboard.pdf
 ```
 
-使用 `--engine cdp` 且未指定 `--cdp-url` 时，`wkrs` 会自动拉起临时无头 Chrome/Chromium（退出时按子进程 PID 精确清理），等待 `--wait-for-selector` + `--wait-ms` 并将 `<canvas>` 图表转为内联 PNG，随后将水合后的完整 DOM 送入 `wkrs-core`，完整保留 `--cover`、`--toc`、`--watermark`、`--stamp` 与 `--paging-seal` 能力。
+使用 `--engine cdp` 且未指定 `--cdp-url` 时，`wkrs` 会自动拉起无头 Chrome/Chromium（CLI 模式下单次运行后销毁；`--serve` HTTP 模式下通过 `SharedCdpPool` 懒加载常驻复用，每次请求创建独立标签页并在结束/报错时严格调用 `Target.closeTarget` 关闭，服务退出时按子进程 PID 精确清理），等待 `--wait-for-selector` + `--wait-ms` 并将 `<canvas>` 图表转为内联 PNG，随后将水合后的完整 DOM 送入 `wkrs-core`，完整保留 `--cover`、`--toc`、`--watermark`、`--stamp` 与 `--paging-seal` 能力。
 
 ### Docker 容器部署
 
@@ -608,7 +608,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### 官方 SDK
 
 - **Go SDK**：[`sdks/go/`](../sdks/go/README.md)（`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`，Go 1.22+，纯标准库）
-- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.6.0`，零运行时依赖）
+- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.6.1`，零运行时依赖）
 - **Python 3.9+ SDK**：[`sdks/python/`](../sdks/python/README.md)（`pip install -e ./sdks/python`，Python 3.9+，零第三方依赖）
 
 #### 模式一：原始 HTML（`Content-Type: text/html`，默认）

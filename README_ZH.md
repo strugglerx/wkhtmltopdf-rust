@@ -47,9 +47,17 @@
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="3" width="100%">
-      <img src="docs/assets/preview_svg_page.jpg" alt="CSS @page 横向布局与原生矢量 SVG 图表" width="82%" /><br/>
-      <sub><b>CSS <code>@page</code> 横向版式 + 原生矢量 <code>&lt;svg&gt;</code></b><br/><code>krilla-svg</code> + <code>usvg</code> 内联柱状/环形图与矢量二维码 — 无限缩放无锯齿</sub>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_svg_page.jpg" alt="CSS @page 横向布局与原生矢量 SVG 图表" width="100%" /><br/>
+      <sub><b>CSS <code>@page</code> + 原生矢量 <code>&lt;svg&gt;</code></b><br/><code>krilla-svg</code> 内联柱状/环形图与矢量二维码</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_receipt_ack.jpg" alt="电子备案回执单与红章验真码" width="100%" /><br/>
+      <sub><b>电子备案回执单</b><br/><code>examples/receipt_ack.html</code> · 电子红章 + 矢量验真码</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_poster.jpg" alt="120x210mm 活动宣传长图海报" width="76%" /><br/>
+      <sub><b>营销活动长图海报</b><br/><code>--page-width 120 --long-image</code> · SVG 渐变波浪头图</sub>
     </td>
   </tr>
 </table>
@@ -160,7 +168,7 @@ docker build -t wkrs .
 docker run --rm -p 8080:8080 wkrs
 ```
 
-执行 `make help` 可查看全部命令（`build`、`release`、`demo`、`demo-image`、`demo-receipt`、`stress`、`bench`、`wasm-check`、`wasm-build`、`wasm-demo`、`serve`、`check`、`test`、`fmt`、`lint`、`size`、`install`、`clean`）。
+执行 `make help` 可查看全部命令（`build`、`release`、`demo`、`demo-image`、`demo-receipt`、`demo-safety`、`demo-ack`、`demo-poster`、`stress`、`bench`、`wasm-check`、`wasm-build`、`wasm-demo`、`serve`、`check`、`test`、`fmt`、`lint`、`size`、`install`、`clean`）。
 
 ## 支持的 CSS 与媒体能力矩阵
 
@@ -391,7 +399,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## 官方 SDK
 
 - **Go SDK（`sdks/go/`）** — 纯标准库（`go 1.22`，`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`），支持 `HTTPClient`（`RenderPDF`、`RenderImage`、`Health`）与 `CLIClient`，详见 [sdks/go/README.md](sdks/go/README.md)。
-- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.6.0`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
+- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.6.1`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
 - **Python 3.9+ SDK（`sdks/python/`）** — 纯标准库（`pip install -e ./sdks/python`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/python/README.md](sdks/python/README.md)。
 
 ```go

@@ -47,9 +47,17 @@ No Chromium. No Qt WebKit. No headless browser process overhead.
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="3" width="100%">
-      <img src="docs/assets/preview_svg_page.jpg" alt="CSS @page Landscape and Native Vector SVG Charts" width="82%" /><br/>
-      <sub><b>CSS <code>@page</code> Landscape + Native Vector <code>&lt;svg&gt;</code></b><br/><code>krilla-svg</code> + <code>usvg</code> inline bar/donut charts &amp; QR matrix — zero raster blur</sub>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_svg_page.jpg" alt="CSS @page Landscape and Native Vector SVG Charts" width="100%" /><br/>
+      <sub><b>CSS <code>@page</code> + Vector <code>&lt;svg&gt;</code></b><br/><code>krilla-svg</code> inline bar/donut charts &amp; QR matrix</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_receipt_ack.jpg" alt="Electronic Filing Receipt with Official Seal" width="100%" /><br/>
+      <sub><b>Electronic Filing Receipt</b><br/><code>examples/receipt_ack.html</code> · red stamp + vector QR</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/preview_poster.jpg" alt="120x210mm Promo Poster Long-Image" width="76%" /><br/>
+      <sub><b>Activity Promo Poster</b><br/><code>--page-width 120 --long-image</code> · SVG gradient wave</sub>
     </td>
   </tr>
 </table>
@@ -160,7 +168,7 @@ docker build -t wkrs .
 docker run --rm -p 8080:8080 wkrs
 ```
 
-Run `make help` to list all available targets (`build`, `release`, `demo`, `demo-image`, `demo-receipt`, `stress`, `bench`, `wasm-check`, `wasm-build`, `wasm-demo`, `serve`, `check`, `test`, `fmt`, `lint`, `size`, `install`, `clean`).
+Run `make help` to list all available targets (`build`, `release`, `demo`, `demo-image`, `demo-receipt`, `demo-safety`, `demo-ack`, `demo-poster`, `stress`, `bench`, `wasm-check`, `wasm-build`, `wasm-demo`, `serve`, `check`, `test`, `fmt`, `lint`, `size`, `install`, `clean`).
 
 ## Supported CSS & Media Matrix
 
@@ -391,7 +399,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## Official SDKs
 
 - **Go SDK (`sdks/go/`)** — pure stdlib (`go 1.22`, `github.com/strugglerx/wkhtmltopdf-rust/sdks/go`), supports `HTTPClient` (`RenderPDF`, `RenderImage`, `Health`) and `CLIClient`. See [sdks/go/README.md](sdks/go/README.md).
-- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.6.0`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
+- **Java 11+ SDK (`sdks/java/`)** — zero runtime dependencies (Maven `io.github.wkrs:wkrs-java-sdk:0.6.1`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/java/README.md](sdks/java/README.md).
 - **Python 3.9+ SDK (`sdks/python/`)** — pure stdlib (`pip install -e ./sdks/python`), supports `WkrsHttpClient` and `WkrsCliClient`. See [sdks/python/README.md](sdks/python/README.md).
 
 ```go

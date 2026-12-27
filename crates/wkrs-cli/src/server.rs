@@ -23,12 +23,13 @@ use wkrs_core::engine::{
 };
 use wkrs_core::pipeline::{DocumentPipelineRequest, render_document, render_long_image_pdf};
 
-use crate::cdp::{CdpOptions, render_via_cdp};
+use crate::cdp::{CdpOptions, SharedCdpPool};
 use crate::fetch::{HttpClientOptions, HttpFetcher, is_http_url};
 
 #[derive(Clone)]
 struct AppState {
     default_options: Arc<RenderOptions>,
+    cdp_pool: Arc<SharedCdpPool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -137,6 +138,7 @@ struct RenderImageJsonRequest {
 pub fn build_router(default_options: RenderOptions) -> Router {
     let state = AppState {
         default_options: Arc::new(default_options),
+        cdp_pool: Arc::new(SharedCdpPool::new()),
     };
 
     Router::new()
@@ -225,7 +227,9 @@ async fn render_handler(
             wait_ms: req.wait_ms.unwrap_or(500),
         };
         let (fetcher, body_html, base_url, mut preloaded_images) =
-            match resolve_body_input(req.html, req.url, &http_opts, &engine_opts).await {
+            match resolve_body_input(req.html, req.url, &http_opts, &engine_opts, &state.cdp_pool)
+                .await
+            {
                 Ok(res) => res,
                 Err(resp) => return resp,
             };
@@ -527,7 +531,9 @@ async fn render_image_handler(
             wait_ms: req.wait_ms.unwrap_or(500),
         };
         let (_fetcher, body_html, _base_url, preloaded_images) =
-            match resolve_body_input(req.html, req.url, &http_opts, &engine_opts).await {
+            match resolve_body_input(req.html, req.url, &http_opts, &engine_opts, &state.cdp_pool)
+                .await
+            {
                 Ok(res) => res,
                 Err(resp) => return resp,
             };
@@ -697,6 +703,7 @@ async fn resolve_body_input(
     url: Option<String>,
     http_opts: &HttpClientOptions,
     engine_opts: &EngineRequestOpts<'_>,
+    cdp_pool: &SharedCdpPool,
 ) -> Result<
     (
         HttpFetcher,
@@ -752,7 +759,8 @@ async fn resolve_body_input(
             extra_headers: http_opts.headers.clone(),
             timeout_secs: http_opts.timeout_secs.max(15),
         };
-        let hydrated = render_via_cdp(trimmed_url, html.as_deref(), &cdp_opts)
+        let hydrated = cdp_pool
+            .render(trimmed_url, html.as_deref(), &cdp_opts)
             .await
             .map_err(|err| {
                 (
