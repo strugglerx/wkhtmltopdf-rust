@@ -2,6 +2,17 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.5.1] - 2026-12-27
+
+### Performance & Memory
+- **Global SVG FontDB Cache (`crates/wkrs-core/src/engine/svg.rs`)**: Cached `OnceLock<Arc<usvg::fontdb::Database>>` so system fonts are scanned once per process across all `<svg>` elements (**2.3× faster** SVG rendering: `107.1 ms` → `46.4 ms`).
+- **Zero-Copy `Arc<Vec<u8>>` Image Sharing**: Shared preloaded and repeated images via `Arc<Vec<u8>>` across `DisplayItem::Image` and `pdf.rs` XObject deduplication.
+- **Process-Wide System Font Blob Cache (`crates/wkrs-core/src/engine/fonts.rs`)**: Keyed shared system font blobs by content fingerprint `(len, hash)`, eliminating cross-request `.ttc` re-allocation in `--serve` mode (**2.1× faster** warm HTTP `22.2 ms` avg / `80.3 MB` steady RSS; **3.0× lower** 32-page stress RSS `72.2 MB` at `153.7 ms`).
+- **Parallel Multi-Page Image Rasterization (`crates/wkrs-core/src/engine/raster.rs`)**: Multi-core `std::thread::scope` rasterization + PNG/JPEG encoding (**2.5× faster** 6-page PNG export: `284.8 ms` → `112.5 ms`).
+
+### Examples
+- **Word-Style Mixed-Orientation Safety Inspection Report (`examples/safety_report.html` + `make demo-safety`)**: Added a sanitized 9-page enterprise report template (cover, Word-style TOC with `--toc-header-footer`, double-hairline running headers, centered page numbers, mobile-app card, repeating `<thead>`, and mid-document Landscape wide table).
+
 ## [0.5.0] - 2026-12-27
 
 ### Added
