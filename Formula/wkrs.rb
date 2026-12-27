@@ -1,14 +1,14 @@
 # Homebrew Formula for wkhtmltopdf-rust (`wkrs`)
 #
-# Note: After the GitHub Release for v0.7.2 finishes publishing, populate each
+# Note: After the GitHub Release for v0.7.3 finishes publishing, populate each
 # `sha256` line below from the published `SHA256SUMS.txt` asset (or grab the
 # pre-populated `wkrs.rb` asset attached directly to the GitHub Release):
-#   https://github.com/strugglerx/wkhtmltopdf-rust/releases/download/v0.7.2/SHA256SUMS.txt
+#   https://github.com/strugglerx/wkhtmltopdf-rust/releases/download/v0.7.3/SHA256SUMS.txt
 
 class Wkrs < Formula
   desc "Pure-Rust HTML/CSS to vector PDF & PNG/JPEG rendering engine (zero headless browser)"
   homepage "https://github.com/strugglerx/wkhtmltopdf-rust"
-  version "0.7.2"
+  version "0.7.3"
   license :cannot_represent # MIT + NO CLAUDE License (LicenseRef-MITNC-1.0)
 
   on_macos do

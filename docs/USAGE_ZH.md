@@ -609,7 +609,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ### 官方 SDK
 
 - **Go SDK**：[`sdks/go/`](../sdks/go/README.md)（`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`，Go 1.22+，纯标准库）
-- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.7.2`，零运行时依赖）
+- **Java 11+ SDK**：[`sdks/java/`](../sdks/java/README.md)（`io.github.wkrs:wkrs-java-sdk:0.7.3`，零运行时依赖）
 - **Python 3.9+ SDK**：[`sdks/python/`](../sdks/python/README.md)（`pip install -e ./sdks/python`，Python 3.9+，零第三方依赖）
 
 #### 模式一：原始 HTML（`Content-Type: text/html`，默认）

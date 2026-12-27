@@ -2,6 +2,11 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.7.3] - 2026-12-28
+
+### Changed
+- **Consolidated 2-Runner Release Pipeline (`.github/workflows/release.yml`)**: Merged `linux-amd64`, `linux-arm64`, `windows-amd64` (`cargo-xwin`), and `wasm` into a single `ubuntu-latest` cross-build job alongside a single `macos-latest` universal job (`macos-arm64` + `macos-amd64`), cutting runner contention and eliminating redundant VM queues.
+
 ## [0.7.2] - 2026-12-28
 
 ### Fixed
