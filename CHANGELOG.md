@@ -2,6 +2,12 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.7.6] - 2026-12-28
+
+### Changed
+- **Faster Native Releases (`Cargo.toml`)**: Switched `[profile.release]` to `lto = "thin"` for faster multi-core release linking across Linux, macOS, and Windows while preserving `[profile.wasm-release]` (`opt-level = "z"`, `lto = true`) for compact WebAssembly bundles.
+- **Automated Homebrew Tap Sync (`.github/workflows/release.yml`, `scripts/update_formula.py`)**: Automatically pushes the verified `Formula/wkrs.rb` to `strugglerx/homebrew-tap` after all 4 platform checksums are attached (when `HOMEBREW_TAP_TOKEN` is configured), and fixed `sha256` line indentation in `update_formula.py`.
+
 ## [0.7.5] - 2026-12-28
 
 ### Fixed
