@@ -53,13 +53,13 @@ def update_formula(
             raise KeyError(f"missing checksum for {artifact} in SHA256SUMS.txt")
 
         pattern = re.compile(
-            rf'(url\s+"[^"]*-{re.escape(platform)}\.tar\.gz"\s*\n)([ \t]*#?[ \t]*sha256\s+"[^"]*"\s*\n)?'
+            rf'([ \t]*url\s+"[^"]*-{re.escape(platform)}\.tar\.gz"\s*\n)([ \t]*#?[ \t]*sha256\s+"[^"]*"\s*\n)?'
         )
 
         def repl(match: re.Match[str]) -> str:
             url_line = match.group(1)
             indent_match = re.match(r"^([ \t]*)", url_line)
-            indent = indent_match.group(1) if indent_match else "      "
+            indent = indent_match.group(1) if indent_match and indent_match.group(1) else "      "
             return f'{url_line}{indent}sha256 "{digest}"\n'
 
         updated, replaced = pattern.subn(repl, updated, count=1)
