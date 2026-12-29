@@ -122,12 +122,14 @@ fn is_edge_covered(edges: &[(f32, f32, f32)], axis: f32, start: f32, end: f32) -
 struct PageBreakRules {
     break_before_selectors: Vec<String>,
     break_inside_avoid_selectors: Vec<String>,
+    gradient_rules: Vec<(String, String)>,
 }
 
 impl PageBreakRules {
     fn from_html(html: &str) -> Self {
         let mut break_before_selectors = Vec::new();
         let mut break_inside_avoid_selectors = Vec::new();
+        let mut gradient_rules = Vec::new();
 
         let lower = html.to_ascii_lowercase();
         let mut search_from = 0;
@@ -152,8 +154,9 @@ impl PageBreakRules {
                 let has_break_inside = (decl_lower.contains("break-inside")
                     || decl_lower.contains("page-break-inside"))
                     && decl_lower.contains("avoid");
+                let has_gradient = decl_lower.contains("linear-gradient(");
 
-                if !has_break_before && !has_break_inside {
+                if !has_break_before && !has_break_inside && !has_gradient {
                     continue;
                 }
                 for sel in sel_part.split(',') {
@@ -167,6 +170,9 @@ impl PageBreakRules {
                     if has_break_inside {
                         break_inside_avoid_selectors.push(s.to_string());
                     }
+                    if has_gradient {
+                        gradient_rules.push((s.to_string(), decl_part.to_string()));
+                    }
                 }
             }
             search_from = css_start + close_rel + "</style>".len();
@@ -175,6 +181,7 @@ impl PageBreakRules {
         Self {
             break_before_selectors,
             break_inside_avoid_selectors,
+            gradient_rules,
         }
     }
 
@@ -230,6 +237,20 @@ impl PageBreakRules {
         self.break_inside_avoid_selectors
             .iter()
             .any(|sel| Self::matches_element(sel, tag, classes, id))
+    }
+
+    fn find_linear_gradient(
+        &self,
+        tag: &str,
+        classes: &[&str],
+        id: Option<&str>,
+        opacity: f32,
+    ) -> Option<ParsedLinearGradient> {
+        self.gradient_rules
+            .iter()
+            .rev()
+            .find(|(sel, _)| Self::matches_element(sel, tag, classes, id))
+            .and_then(|(_, decls)| parse_linear_gradient_from_style(decls, opacity))
     }
 }
 
@@ -638,6 +659,11 @@ fn collect_node(
         }
         if let Some(style) = style_attr
             && let Some(grad) = parse_linear_gradient_from_style(style, opacity)
+        {
+            bg_gradient = Some(grad);
+        } else if let Some(grad) = ctx
+            .break_rules
+            .find_linear_gradient(tag, &classes, id_attr, opacity)
         {
             bg_gradient = Some(grad);
         }
@@ -2088,5 +2114,37 @@ mod tests {
         assert!(has_https, "expected https URI link annotation");
         assert!(has_mailto, "expected mailto URI link annotation");
         assert!(has_internal, "expected internal TOC page link annotation");
+    }
+
+    #[test]
+    fn renders_stylesheet_linear_gradient_inside_overflow_hidden() {
+        let html = r#"<!DOCTYPE html><html><head><style>
+            .card-soft { background: #ffffff; border-radius: 16px; overflow: hidden; }
+            .banner { background: linear-gradient(135deg, #2563eb, #38bdf8); color: #ffffff; padding: 18px 24px; }
+        </style></head><body style="margin:0;">
+            <div class="card-soft">
+                <div class="banner">Banner Title</div>
+            </div>
+        </body></html>"#;
+        let dl = layout_html(html, &RenderOptions::default()).expect("layout should succeed");
+        let clip_idx = dl
+            .items
+            .iter()
+            .position(|i| matches!(i, DisplayItem::PushClip { .. }))
+            .expect("expected PushClip for .card-soft");
+        let grad_idx = dl
+            .items
+            .iter()
+            .position(|i| matches!(i, DisplayItem::LinearGradientRect { .. }))
+            .expect("expected LinearGradientRect from stylesheet .banner rule");
+        let pop_idx = dl
+            .items
+            .iter()
+            .rposition(|i| matches!(i, DisplayItem::PopClip))
+            .expect("expected PopClip for .card-soft");
+        assert!(
+            clip_idx < grad_idx && grad_idx < pop_idx,
+            "expected stylesheet gradient painted inside overflow:hidden clip (clip={clip_idx}, grad={grad_idx}, pop={pop_idx})"
+        );
     }
 }
