@@ -106,14 +106,18 @@ fn fit_oversized_media_to_page(display_list: &mut DisplayList, safe_page_h: f32)
             }
             match item {
                 DisplayItem::FillRect { y, h, .. }
+                | DisplayItem::BoxShadow { y, h, .. }
                 | DisplayItem::LinearGradientRect { y, h, .. }
-                | DisplayItem::Border { y, h, .. } => {
+                | DisplayItem::Border { y, h, .. }
+                | DisplayItem::PushClip { y, h, .. }
+                | DisplayItem::LinkAnnotation { y, h, .. } => {
                     if *y <= orig_y + 1.0 && *y + *h >= old_bottom - 1.0 {
                         *h = (*h - delta).max(0.0);
                     } else if *y >= old_bottom - 1.0 {
                         *y -= delta;
                     }
                 }
+                DisplayItem::PopClip => {}
                 DisplayItem::Image { y, .. } | DisplayItem::Svg { y, .. }
                     if *y >= old_bottom - 1.0 =>
                 {
@@ -171,12 +175,16 @@ fn fit_oversized_media_to_page(display_list: &mut DisplayList, safe_page_h: f32)
 fn shift_item_y(item: &mut DisplayItem, dy: f32) {
     match item {
         DisplayItem::FillRect { y, .. }
+        | DisplayItem::BoxShadow { y, .. }
         | DisplayItem::LinearGradientRect { y, .. }
         | DisplayItem::Border { y, .. }
         | DisplayItem::Image { y, .. }
-        | DisplayItem::Svg { y, .. } => {
+        | DisplayItem::Svg { y, .. }
+        | DisplayItem::PushClip { y, .. }
+        | DisplayItem::LinkAnnotation { y, .. } => {
             *y += dy;
         }
+        DisplayItem::PopClip => {}
         DisplayItem::GlyphRun {
             y_baseline,
             line_top,
@@ -398,6 +406,7 @@ mod tests {
             color: Rgba::BLACK,
             text: Arc::from("sample"),
             glyphs: Vec::new(),
+            decoration: None,
         }
     }
 

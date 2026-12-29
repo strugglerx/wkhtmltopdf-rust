@@ -2,7 +2,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow};
+use krilla::action::LinkAction;
+use krilla::annotation::{LinkAnnotation as KrillaLinkAnnotation, Target};
 use krilla::color::rgb;
+use krilla::destination::XyzDestination;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::Image as KrillaImage;
 use krilla::metadata::Metadata;
@@ -24,7 +27,7 @@ use crate::engine::images::compute_image_draw_rect;
 use crate::engine::overlay::{paint_paging_seal, paint_stamp, paint_watermark};
 use crate::engine::{
     BorderStyle, ChromeBand, ComposedPage, DisplayItem, DocumentOverlays, GradientStop,
-    ImageFormat, PaginatedDocument, PdfMetadata, RenderOptions, Rgba, ShapedGlyph,
+    ImageFormat, LinkTarget, PaginatedDocument, PdfMetadata, RenderOptions, Rgba, ShapedGlyph,
 };
 
 /// Cubic Bezier control point constant for quarter-circle rounded rectangle arcs.
@@ -120,6 +123,8 @@ pub fn render_document_to_pdf_with_metadata(
     let mut image_cache: HashMap<(usize, usize), Option<KrillaImage>> = HashMap::new();
 
     let overlay_total_pages = pages.iter().filter(|p| p.allow_overlays).count();
+    let body_start_page_0idx = pages.iter().position(|p| p.allow_overlays).unwrap_or(0);
+    let total_pages = pages.len();
     let mut overlay_page_idx: usize = 0;
 
     for composed in pages {
@@ -132,6 +137,7 @@ pub fn render_document_to_pdf_with_metadata(
             .ok_or_else(|| anyhow!("invalid PDF page dimensions: {page_w}x{page_h}"))?;
 
         let mut page = pdf.start_page_with(settings);
+        let mut page_links: Vec<(Rect, LinkTarget)> = Vec::new();
         let mut surface = page.surface();
 
         // 1. Optional repeated `<thead>` band at top of table continuation page.
@@ -150,6 +156,7 @@ pub fn render_document_to_pdf_with_metadata(
                     rh_h,
                     rh.header_top,
                     rh.header_bottom,
+                    &mut page_links,
                 );
                 body_offset_y = rh_h;
             }
@@ -168,16 +175,29 @@ pub fn render_document_to_pdf_with_metadata(
             slice_h,
             composed.slice.start_y,
             composed.slice.end_y,
+            &mut page_links,
         );
 
         // 3. Optional running header band inside top margin.
         if let Some(ref header) = composed.header {
-            paint_chrome_band(&mut surface, &mut font_cache, &mut image_cache, header);
+            paint_chrome_band(
+                &mut surface,
+                &mut font_cache,
+                &mut image_cache,
+                header,
+                &mut page_links,
+            );
         }
 
         // 4. Optional running footer band inside bottom margin.
         if let Some(ref footer) = composed.footer {
-            paint_chrome_band(&mut surface, &mut font_cache, &mut image_cache, footer);
+            paint_chrome_band(
+                &mut surface,
+                &mut font_cache,
+                &mut image_cache,
+                footer,
+                &mut page_links,
+            );
         }
 
         // 5. Optional enterprise overlays (watermark, official stamp, cross-page paging seal).
@@ -209,6 +229,36 @@ pub fn render_document_to_pdf_with_metadata(
         }
 
         surface.finish();
+
+        for (raw_rect, target) in page_links {
+            let x0 = raw_rect.left().clamp(0.0, page_w);
+            let y0 = raw_rect.top().clamp(0.0, page_h);
+            let x1 = raw_rect.right().clamp(0.0, page_w);
+            let y1 = raw_rect.bottom().clamp(0.0, page_h);
+            if x1 - x0 <= 0.5 || y1 - y0 <= 0.5 {
+                continue;
+            }
+            let Some(rect) = Rect::from_ltrb(x0, y0, x1, y1) else {
+                continue;
+            };
+            let krilla_target = match target {
+                LinkTarget::Uri(uri) => Target::Action(LinkAction::new(uri).into()),
+                LinkTarget::InternalPage { page_1based, y_pt } => {
+                    if total_pages == 0 {
+                        continue;
+                    }
+                    let physical_page =
+                        (body_start_page_0idx + page_1based.saturating_sub(1)).min(total_pages - 1);
+                    let target_margin_top = pages[physical_page].options.margins.top_pt;
+                    let dest_y = (target_margin_top + y_pt.max(0) as f32).max(0.0);
+                    Target::Destination(
+                        XyzDestination::new(physical_page, Point::from_xy(0.0, dest_y)).into(),
+                    )
+                }
+            };
+            page.add_annotation(KrillaLinkAnnotation::new(rect, krilla_target).into());
+        }
+
         page.finish();
     }
 
@@ -226,6 +276,7 @@ fn paint_chrome_band(
     font_cache: &mut KrillaFontCache,
     image_cache: &mut HashMap<(usize, usize), Option<KrillaImage>>,
     band: &ChromeBand,
+    page_links: &mut Vec<(Rect, LinkTarget)>,
 ) {
     paint_clipped_band(
         surface,
@@ -238,6 +289,7 @@ fn paint_chrome_band(
         band.h,
         0.0,
         band.h + 1.0,
+        page_links,
     );
 }
 
@@ -253,6 +305,7 @@ fn paint_clipped_band(
     clip_h: f32,
     src_start_y: f32,
     src_end_y: f32,
+    page_links: &mut Vec<(Rect, LinkTarget)>,
 ) {
     let mut clipped = false;
     if let Some(clip_rect) = Rect::from_xywh(dest_x, dest_y, clip_w, clip_h) {
@@ -266,9 +319,32 @@ fn paint_clipped_band(
 
     let translate = Transform::from_translate(dest_x, dest_y - src_start_y);
     surface.push_transform(&translate);
+    let mut clip_stack: Vec<bool> = Vec::new();
 
     for item in items {
         match item {
+            DisplayItem::BoxShadow {
+                x,
+                y,
+                w,
+                h,
+                radii,
+                offset_x,
+                offset_y,
+                blur,
+                spread,
+                color,
+            } => {
+                let pad = blur.max(0.0) + spread.max(0.0);
+                let sy0 = *y + *offset_y - pad;
+                let sy1 = *y + *h + *offset_y + pad;
+                if sy1 <= src_start_y || sy0 >= src_end_y {
+                    continue;
+                }
+                draw_box_shadow(
+                    surface, *x, *y, *w, *h, *radii, *offset_x, *offset_y, *blur, *spread, *color,
+                );
+            }
             DisplayItem::FillRect {
                 x,
                 y,
@@ -320,6 +396,7 @@ fn paint_clipped_band(
                 color,
                 text,
                 glyphs,
+                decoration,
                 ..
             } => {
                 if *line_top < src_start_y - 0.5 || *line_top >= src_end_y - 0.5 {
@@ -348,6 +425,39 @@ fn paint_clipped_band(
                     *font_size,
                     false,
                 );
+
+                if let Some(deco) = decoration
+                    && deco.color.is_visible()
+                {
+                    let run_w: f32 = glyphs.iter().map(|g| g.x_advance).sum();
+                    if run_w > 0.1 {
+                        let thickness = (*font_size * 0.065).clamp(0.45, 2.2);
+                        if deco.underline {
+                            let uy = *y_baseline + (*font_size * 0.14).max(0.9);
+                            draw_filled_rect(
+                                surface,
+                                *x,
+                                uy - thickness * 0.5,
+                                run_w,
+                                thickness,
+                                [0.0; 4],
+                                deco.color,
+                            );
+                        }
+                        if deco.line_through {
+                            let ly = *y_baseline - *font_size * 0.28;
+                            draw_filled_rect(
+                                surface,
+                                *x,
+                                ly - thickness * 0.5,
+                                run_w,
+                                thickness,
+                                [0.0; 4],
+                                deco.color,
+                            );
+                        }
+                    }
+                }
             }
             DisplayItem::Image {
                 x,
@@ -437,6 +547,41 @@ fn paint_clipped_band(
                     surface.pop();
                 }
             }
+            DisplayItem::PushClip { x, y, w, h, radii } => {
+                if let Some(clip_path) = build_rect_path(*x, *y, *w, *h, *radii) {
+                    surface.push_clip_path(&clip_path, &FillRule::NonZero);
+                    clip_stack.push(true);
+                } else {
+                    clip_stack.push(false);
+                }
+            }
+            DisplayItem::PopClip => {
+                if clip_stack.pop() == Some(true) {
+                    surface.pop();
+                }
+            }
+            DisplayItem::LinkAnnotation { x, y, w, h, target } => {
+                if *y + *h <= src_start_y || *y >= src_end_y {
+                    continue;
+                }
+                let x0 = (dest_x + *x).max(dest_x);
+                let y0 = (dest_y + (*y - src_start_y)).max(dest_y);
+                let x1 = (dest_x + *x + *w).min(dest_x + clip_w);
+                let y1 = (dest_y + (*y + *h - src_start_y)).min(dest_y + clip_h);
+                if x1 - x0 > 0.5
+                    && y1 - y0 > 0.5
+                    && let Some(rect) = Rect::from_ltrb(x0, y0, x1, y1)
+                {
+                    page_links.push((rect, target.clone()));
+                }
+            }
+        }
+    }
+
+    // Never leak unclosed container clips across page slices.
+    while let Some(pushed) = clip_stack.pop() {
+        if pushed {
+            surface.pop();
         }
     }
 
@@ -469,6 +614,81 @@ fn get_or_load_image(
     };
     cache.insert(key, image.clone());
     image
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_box_shadow(
+    surface: &mut Surface,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radii: [f32; 4],
+    offset_x: f32,
+    offset_y: f32,
+    blur: f32,
+    spread: f32,
+    color: Rgba,
+) {
+    if !color.is_visible() || w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let blur = blur.max(0.0);
+    if blur <= 0.1 {
+        let lw = (w + 2.0 * spread).max(0.0);
+        let lh = (h + 2.0 * spread).max(0.0);
+        let lradii = radii.map(|r| if r > 0.1 { (r + spread).max(0.0) } else { 0.0 });
+        draw_filled_rect(
+            surface,
+            x + offset_x - spread,
+            y + offset_y - spread,
+            lw,
+            lh,
+            lradii,
+            color,
+        );
+        return;
+    }
+
+    // Layered concentric rounded-rect fills approximate a soft Gaussian shadow
+    // while remaining 100% vector-sharp and compact in PDF size.
+    let steps = ((blur * 0.75).ceil() as usize).clamp(4, 10);
+    let step_scale = 2.6 / steps as f32;
+    for i in 0..steps {
+        let outer_t = 1.0 - i as f32 / steps as f32;
+        let inner_t = (i + 1) as f32 / steps as f32;
+        let expand = spread + blur * outer_t;
+        let lw = (w + 2.0 * expand).max(0.0);
+        let lh = (h + 2.0 * expand).max(0.0);
+        if lw <= 0.0 || lh <= 0.0 {
+            continue;
+        }
+        let lradii = radii.map(|r| {
+            if r > 0.1 {
+                (r + expand).max(0.0)
+            } else {
+                (expand * 0.5).max(0.0)
+            }
+        });
+        let layer_alpha = (color.a * step_scale * inner_t * inner_t).clamp(0.0, 1.0);
+        if layer_alpha <= 0.001 {
+            continue;
+        }
+        draw_filled_rect(
+            surface,
+            x + offset_x - expand,
+            y + offset_y - expand,
+            lw,
+            lh,
+            lradii,
+            Rgba {
+                r: color.r,
+                g: color.g,
+                b: color.b,
+                a: layer_alpha,
+            },
+        );
+    }
 }
 
 fn draw_filled_rect(
@@ -788,5 +1008,76 @@ fn rgba_to_fill(color: Rgba) -> Fill {
         paint: rgb::Color::new(color.r, color.g, color.b).into(),
         opacity: NormalizedF32::new(color.a).unwrap_or(NormalizedF32::ONE),
         rule: FillRule::NonZero,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::DisplayList;
+    use crate::engine::paginate::paginate_display_list;
+    use crate::engine::pdf::render_to_pdf;
+    use crate::engine::{DisplayItem, LinkTarget, RenderOptions, Rgba, render_html_to_pdf};
+
+    #[test]
+    fn renders_box_shadow_decoration_clips_and_uri_links_to_pdf() {
+        let html = r#"<!DOCTYPE html><html><body style="margin:0;font-family:sans-serif;">
+            <div style="width:200px;padding:12px;border-radius:8px;background:#fff;box-shadow:0 4px 12px rgba(0,0,0,0.2);overflow:hidden;">
+                <p style="margin:0;"><span style="text-decoration: underline line-through; text-decoration-color: #2563eb;">Decorated</span></p>
+                <p style="margin:6px 0 0;"><a href="https://example.com">Example Link</a></p>
+            </div>
+        </body></html>"#;
+        let pdf_bytes =
+            render_html_to_pdf(html, &RenderOptions::default()).expect("PDF render should succeed");
+        assert!(pdf_bytes.starts_with(b"%PDF-"));
+        let raw = String::from_utf8_lossy(&pdf_bytes);
+        assert!(raw.contains("/Link"), "expected PDF /Link annotation");
+        assert!(
+            raw.contains("https://example.com"),
+            "expected external URI target in PDF bytes"
+        );
+    }
+
+    #[test]
+    fn unclosed_push_clip_never_panics_across_page_slice() {
+        let dl = DisplayList {
+            items: vec![
+                DisplayItem::PushClip {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 100.0,
+                    h: 250.0,
+                    radii: [4.0; 4],
+                },
+                DisplayItem::FillRect {
+                    x: 10.0,
+                    y: 10.0,
+                    w: 80.0,
+                    h: 200.0,
+                    radii: [0.0; 4],
+                    color: Rgba::BLACK,
+                },
+                DisplayItem::LinkAnnotation {
+                    x: 10.0,
+                    y: 10.0,
+                    w: 80.0,
+                    h: 20.0,
+                    target: LinkTarget::InternalPage {
+                        page_1based: 2,
+                        y_pt: 0,
+                    },
+                },
+                DisplayItem::PopClip,
+            ],
+            total_height_pt: 260.0,
+            title: None,
+            headings: Vec::new(),
+            keep_together: Vec::new(),
+            page_breaks: Vec::new(),
+            repeating_headers: Vec::new(),
+        };
+        let paginated = paginate_display_list(dl, 100.0);
+        let pdf_bytes =
+            render_to_pdf(&paginated, &RenderOptions::default()).expect("render should not panic");
+        assert!(pdf_bytes.starts_with(b"%PDF-"));
     }
 }

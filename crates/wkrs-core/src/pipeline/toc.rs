@@ -79,11 +79,15 @@ pub fn render_toc_html(entries: &[HeadingEntry], options: &TocOptions) -> Result
     for entry in entries.iter().filter(|e| e.level <= max_depth) {
         let page_num = displayed_page_number(entry.page, options.page_offset);
         rows.push_str(&format!(
-            r#"<div class="toc-row lvl-{lvl}">
+            r#"<a class="toc-link" href="wkrs-page://{body_page}#{y_pt}">
+<div class="toc-row lvl-{lvl}">
   <span class="toc-label">{title}</span>
   <span class="toc-leader"></span>
   <span class="toc-page">{page_num}</span>
-</div>"#,
+</div>
+</a>"#,
+            body_page = entry.page,
+            y_pt = entry.y_pt.max(0),
             lvl = entry.level,
             title = escape_html(&entry.title),
         ));
@@ -131,6 +135,11 @@ body {{
   font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   color: #0f172a;
   background: #ffffff;
+}}
+.toc-link {{
+  display: block;
+  text-decoration: none;
+  color: inherit;
 }}
 .toc-row {{
   display: flex;

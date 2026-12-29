@@ -17,8 +17,8 @@ use crate::engine::gradient::{ParsedLinearGradient, parse_linear_gradient_from_s
 use crate::engine::images::{ImageFit, LoadedImage, LoadedImageData, load_image_src_with_cache};
 use crate::engine::svg::{parse_svg_str, rewrite_inline_svgs_as_img};
 use crate::engine::{
-    BorderStyle, DisplayItem, DisplayList, FontHandle, HeadingAnchor, RenderOptions,
-    RepeatingHeader, Rgba, ShapedGlyph,
+    BorderStyle, DisplayItem, DisplayList, FontHandle, HeadingAnchor, LinkTarget, RenderOptions,
+    RepeatingHeader, Rgba, ShapedGlyph, TextDecoration,
 };
 
 /// Standard CSS px (96 DPI) to PDF pt (72 DPI) conversion factor.
@@ -350,7 +350,7 @@ pub fn layout_html_with_size_and_fonts(
     let root_id = doc.root_element().id;
     ctx.title = extract_document_title(&doc, root_id);
 
-    collect_node(&doc, root_id, 0.0, 0.0, 1.0, &mut ctx);
+    collect_node(&doc, root_id, 0.0, 0.0, 1.0, None, None, &mut ctx);
 
     let total_height_pt = ctx.max_y_pt.max(1.0);
     debug!(
@@ -433,6 +433,8 @@ pub fn layout_chrome_slots(
             -slot_layout.location.x,
             -slot_layout.location.y,
             1.0,
+            None,
+            None,
             &mut ctx,
         );
         results.insert(slot_idx, (ctx.items, slot_h_pt.max(ctx.max_y_pt)));
@@ -460,12 +462,15 @@ fn find_chrome_slot_nodes(doc: &BaseDocument, node_id: usize, out: &mut Vec<(usi
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_node(
     doc: &BaseDocument,
     node_id: usize,
     parent_x_px: f32,
     parent_y_px: f32,
     inherited_opacity: f32,
+    inherited_decoration: Option<TextDecoration>,
+    inherited_link: Option<&LinkTarget>,
     ctx: &mut WalkContext,
 ) {
     let Some(node) = doc.get_node(node_id) else {
@@ -486,10 +491,13 @@ fn collect_node(
     let mut opacity = inherited_opacity;
     let mut bg_color: Option<Rgba> = None;
     let mut bg_gradient: Option<ParsedLinearGradient> = None;
+    let mut box_shadows: Vec<(f32, f32, f32, f32, Rgba)> = Vec::new();
+    let mut clips_overflow = false;
     let mut border_colors = [Rgba::BLACK; 4];
     let mut border_styles = [BorderStyle::Solid; 4];
     let mut radii = [0.0_f32; 4];
     let mut fallback_text_color = Rgba::BLACK;
+    let mut node_decoration = inherited_decoration;
     let mut object_fit = ImageFit::Fill;
     let mut is_border_collapse = false;
     let mut force_break_before = false;
@@ -500,10 +508,35 @@ fn collect_node(
         if box_style.display.is_none() {
             return;
         }
-        opacity *= styles.get_effects().opacity;
+        let effects = styles.get_effects();
+        opacity *= effects.opacity;
         if opacity <= 0.001 {
             return;
         }
+
+        // Parse outer CSS box-shadows in reverse painter order (first declared paints on top).
+        for shadow in effects.box_shadow.0.iter().rev() {
+            if shadow.inset {
+                continue;
+            }
+            let sc = abs_color_to_rgba(
+                styles.resolve_color(&shadow.base.color).raw_components(),
+                opacity,
+            );
+            if !sc.is_visible() {
+                continue;
+            }
+            let ox = shadow.base.horizontal.px() * PT_PER_PX;
+            let oy = shadow.base.vertical.px() * PT_PER_PX;
+            let blur = shadow.base.blur.0.px().max(0.0) * PT_PER_PX;
+            let spread = shadow.spread.px() * PT_PER_PX;
+            box_shadows.push((ox, oy, blur, spread, sc));
+        }
+
+        let ox_dbg = format!("{:?}", box_style.overflow_x);
+        let oy_dbg = format!("{:?}", box_style.overflow_y);
+        clips_overflow = matches!(ox_dbg.as_str(), "Hidden" | "Clip")
+            || matches!(oy_dbg.as_str(), "Hidden" | "Clip");
 
         object_fit = parse_object_fit(&format!("{:?}", styles.get_position().object_fit));
         is_border_collapse = format!("{:?}", styles.get_inherited_table().border_collapse)
@@ -557,6 +590,18 @@ fn collect_node(
         ];
 
         fallback_text_color = abs_color_to_rgba(styles.clone_color().raw_components(), opacity);
+        let text_style = styles.get_text();
+        let deco_color = abs_color_to_rgba(
+            styles
+                .resolve_color(&text_style.text_decoration_color)
+                .raw_components(),
+            opacity,
+        );
+        if let Some(own_deco) =
+            parse_text_decoration(text_style.text_decoration_line.bits(), deco_color)
+        {
+            node_decoration = Some(own_deco);
+        }
     }
 
     if let NodeData::Element(el) = &node.data {
@@ -610,6 +655,18 @@ fn collect_node(
         _ => None,
     };
 
+    let own_link_target: Option<LinkTarget> = if tag_name == Some("a")
+        && let NodeData::Element(el) = &node.data
+    {
+        el.attrs()
+            .iter()
+            .find(|a| a.name.local.as_ref().eq_ignore_ascii_case("href"))
+            .and_then(|a| parse_link_href(&a.value))
+    } else {
+        None
+    };
+    let active_link: Option<&LinkTarget> = own_link_target.as_ref().or(inherited_link);
+
     // Start capturing a table's header cells (`<th>`) so we can repeat them on continuation pages.
     let started_table = if tag_name == Some("table") && h_pt > 0.0 && ctx.active_table.is_none() {
         ctx.active_table = Some(TableCapture {
@@ -638,6 +695,21 @@ fn collect_node(
 
     if w_pt > 0.0 && h_pt > 0.0 {
         ctx.max_y_pt = ctx.max_y_pt.max(y_pt + h_pt);
+
+        for (offset_x, offset_y, blur, spread, color) in box_shadows {
+            ctx.push_item(DisplayItem::BoxShadow {
+                x: x_pt,
+                y: y_pt,
+                w: w_pt,
+                h: h_pt,
+                radii,
+                offset_x,
+                offset_y,
+                blur,
+                spread,
+                color,
+            });
+        }
 
         if let Some(color) = bg_color {
             ctx.push_item(DisplayItem::FillRect {
@@ -782,7 +854,37 @@ fn collect_node(
         {
             ctx.keep_together.push((y_pt, y_pt + h_pt));
         }
+
+        if let Some(target) = &own_link_target
+            && w_pt > 0.5
+            && h_pt > 0.5
+        {
+            ctx.push_item(DisplayItem::LinkAnnotation {
+                x: x_pt,
+                y: y_pt,
+                w: w_pt,
+                h: h_pt,
+                target: target.clone(),
+            });
+        }
     }
+
+    let pushed_clip = if clips_overflow
+        && w_pt > 0.5
+        && h_pt > 0.5
+        && !matches!(tag_name, Some("html" | "body" | "svg"))
+    {
+        ctx.push_item(DisplayItem::PushClip {
+            x: x_pt,
+            y: y_pt,
+            w: w_pt,
+            h: h_pt,
+            radii,
+        });
+        true
+    } else {
+        false
+    };
 
     if let NodeData::Element(el) = &node.data {
         let tag = el.name.local.as_ref();
@@ -811,6 +913,8 @@ fn collect_node(
                 content_y_px,
                 opacity,
                 fallback_text_color,
+                node_decoration,
+                active_link,
                 ctx,
             );
         }
@@ -825,7 +929,20 @@ fn collect_node(
     };
 
     for child_id in children {
-        collect_node(doc, child_id, abs_x_px, abs_y_px, opacity, ctx);
+        collect_node(
+            doc,
+            child_id,
+            abs_x_px,
+            abs_y_px,
+            opacity,
+            node_decoration,
+            active_link,
+            ctx,
+        );
+    }
+
+    if pushed_clip {
+        ctx.push_item(DisplayItem::PopClip);
     }
 
     ctx.in_table_header_cell = prev_in_th;
@@ -846,6 +963,7 @@ fn collect_node(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_inline_text(
     doc: &BaseDocument,
     text_layout: &blitz_dom::node::TextLayout,
@@ -853,6 +971,8 @@ fn collect_inline_text(
     content_y_px: f32,
     opacity: f32,
     fallback_color: Rgba,
+    inherited_decoration: Option<TextDecoration>,
+    inherited_link: Option<&LinkTarget>,
     ctx: &mut WalkContext,
 ) {
     let text_arc: Arc<str> = Arc::from(text_layout.text.as_str());
@@ -893,11 +1013,24 @@ fn collect_inline_text(
             }
 
             let brush_node_id = glyph_run.style().brush.id;
-            let color = doc
-                .get_node(brush_node_id)
-                .and_then(|n| n.primary_styles())
+            let brush_styles = doc.get_node(brush_node_id).and_then(|n| n.primary_styles());
+            let color = brush_styles
+                .as_deref()
                 .map(|s| abs_color_to_rgba(s.clone_color().raw_components(), opacity))
                 .unwrap_or(fallback_color);
+            let decoration = brush_styles
+                .as_deref()
+                .and_then(|s| {
+                    let ts = s.get_text();
+                    let deco_color = abs_color_to_rgba(
+                        s.resolve_color(&ts.text_decoration_color).raw_components(),
+                        opacity,
+                    );
+                    parse_text_decoration(ts.text_decoration_line.bits(), deco_color)
+                })
+                .or(inherited_decoration);
+            let inline_link = find_ancestor_link(doc, brush_node_id);
+            let effective_link = inline_link.as_ref().or(inherited_link);
 
             let mut shaped_glyphs = Vec::with_capacity(glyph_count);
             for (glyph, cluster_range) in run
@@ -936,6 +1069,7 @@ fn collect_inline_text(
 
             let start_x_pt = (content_x_px + glyph_run.offset()) * PT_PER_PX;
             let baseline_y_pt = (content_y_px + glyph_run.baseline()) * PT_PER_PX;
+            let run_w_pt: f32 = shaped_glyphs.iter().map(|g| g.x_advance).sum();
 
             ctx.push_item(DisplayItem::GlyphRun {
                 x: start_x_pt,
@@ -947,7 +1081,21 @@ fn collect_inline_text(
                 color,
                 text: Arc::clone(&text_arc),
                 glyphs: shaped_glyphs,
+                decoration,
             });
+
+            if let Some(target) = effective_link
+                && run_w_pt > 0.5
+                && line_bottom_pt - line_top_pt > 0.5
+            {
+                ctx.push_item(DisplayItem::LinkAnnotation {
+                    x: start_x_pt,
+                    y: line_top_pt,
+                    w: run_w_pt,
+                    h: line_bottom_pt - line_top_pt,
+                    target: target.clone(),
+                });
+            }
         }
     }
 }
@@ -999,6 +1147,59 @@ fn parse_border_style(dbg: &str) -> BorderStyle {
         "Dashed" => BorderStyle::Dashed,
         _ => BorderStyle::Solid,
     }
+}
+
+fn parse_text_decoration(bits: u8, color: Rgba) -> Option<TextDecoration> {
+    // Stylo TextDecorationLine bitflags: UNDERLINE = 1 << 0, LINE_THROUGH = 1 << 2.
+    let underline = (bits & (1 << 0)) != 0;
+    let line_through = (bits & (1 << 2)) != 0;
+    if !underline && !line_through {
+        return None;
+    }
+    Some(TextDecoration {
+        underline,
+        line_through,
+        color,
+    })
+}
+
+fn parse_link_href(raw: &str) -> Option<LinkTarget> {
+    let href = raw.trim();
+    if href.is_empty() {
+        return None;
+    }
+    if let Some(rest) = href.strip_prefix("wkrs-page://") {
+        let (page_str, y_str) = rest.split_once('#').unwrap_or((rest, "0"));
+        let page_1based = page_str.parse::<usize>().ok()?;
+        let y_pt = y_str.parse::<i32>().unwrap_or(0);
+        if page_1based >= 1 {
+            return Some(LinkTarget::InternalPage { page_1based, y_pt });
+        }
+        return None;
+    }
+    let lower = href.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")
+    {
+        return Some(LinkTarget::Uri(href.to_string()));
+    }
+    None
+}
+
+fn find_ancestor_link(doc: &BaseDocument, mut node_id: usize) -> Option<LinkTarget> {
+    for _ in 0..8 {
+        let node = doc.get_node(node_id)?;
+        if let NodeData::Element(el) = &node.data
+            && el.name.local.as_ref().eq_ignore_ascii_case("a")
+        {
+            return el
+                .attrs()
+                .iter()
+                .find(|a| a.name.local.as_ref().eq_ignore_ascii_case("href"))
+                .and_then(|a| parse_link_href(&a.value));
+        }
+        node_id = node.parent?;
+    }
+    None
 }
 
 fn parse_object_fit(dbg: &str) -> ImageFit {
@@ -1763,5 +1964,129 @@ mod tests {
             out.contains(r#"<table style="display: table;">"#),
             "must not modify <table> element: {out}"
         );
+    }
+
+    #[test]
+    fn captures_outer_box_shadow_and_skips_inset() {
+        let html = r#"<!DOCTYPE html><html><body style="margin:0;">
+            <div style="width:120px;height:60px;border-radius:8px;box-shadow:2px 4px 12px 1px rgba(15,23,42,0.2), inset 0 1px 2px rgba(0,0,0,0.5);">card</div>
+        </body></html>"#;
+        let dl = layout_html(html, &RenderOptions::default()).expect("layout should succeed");
+        let shadows: Vec<_> = dl
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DisplayItem::BoxShadow {
+                    offset_x,
+                    offset_y,
+                    blur,
+                    spread,
+                    color,
+                    ..
+                } => Some((*offset_x, *offset_y, *blur, *spread, *color)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shadows.len(), 1, "expected 1 outer shadow (inset skipped)");
+        let (ox, oy, blur, spread, color) = shadows[0];
+        assert!((ox - 1.5).abs() < 0.2, "ox={ox}");
+        assert!((oy - 3.0).abs() < 0.2, "oy={oy}");
+        assert!((blur - 9.0).abs() < 0.2, "blur={blur}");
+        assert!((spread - 0.75).abs() < 0.2, "spread={spread}");
+        assert!(color.is_visible());
+    }
+
+    #[test]
+    fn captures_text_decoration_underline_and_line_through() {
+        let html = r#"<!DOCTYPE html><html><body style="margin:0;">
+            <p><span style="text-decoration: underline; text-decoration-color: #dc2626;">Underlined</span></p>
+            <p><span style="text-decoration: line-through;">Deleted</span></p>
+        </body></html>"#;
+        let dl = layout_html(html, &RenderOptions::default()).expect("layout should succeed");
+        let mut saw_underline = false;
+        let mut saw_line_through = false;
+        let mut debug_runs = Vec::new();
+        for item in &dl.items {
+            if let DisplayItem::GlyphRun {
+                text, decoration, ..
+            } = item
+            {
+                debug_runs.push((text.to_string(), *decoration));
+                if let Some(deco) = decoration {
+                    if text.contains("Underlined") && deco.underline && deco.color.r > 180 {
+                        saw_underline = true;
+                    }
+                    if text.contains("Deleted") && deco.line_through {
+                        saw_line_through = true;
+                    }
+                }
+            }
+        }
+        assert!(
+            saw_underline,
+            "expected underline decoration with red color, got: {debug_runs:?}"
+        );
+        assert!(
+            saw_line_through,
+            "expected line-through decoration, got: {debug_runs:?}"
+        );
+    }
+
+    #[test]
+    fn emits_balanced_clips_for_overflow_hidden() {
+        let html = r#"<!DOCTYPE html><html><body style="margin:0;">
+            <div style="width:120px;height:40px;overflow:hidden;border-radius:6px;">
+                <div style="width:200px;height:80px;background:#3b82f6;">clipped</div>
+            </div>
+        </body></html>"#;
+        let dl = layout_html(html, &RenderOptions::default()).expect("layout should succeed");
+        let mut depth = 0isize;
+        let mut max_depth = 0isize;
+        for item in &dl.items {
+            match item {
+                DisplayItem::PushClip { .. } => {
+                    depth += 1;
+                    max_depth = max_depth.max(depth);
+                }
+                DisplayItem::PopClip => {
+                    depth -= 1;
+                    assert!(depth >= 0, "PopClip without matching PushClip");
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(depth, 0, "PushClip/PopClip must be balanced");
+        assert_eq!(max_depth, 1, "expected overflow:hidden clip");
+    }
+
+    #[test]
+    fn captures_external_and_internal_link_annotations() {
+        let html = r#"<!DOCTYPE html><html><body style="margin:0;">
+            <p><a href="https://example.com/docs">Docs</a></p>
+            <p><a href="mailto:hi@example.com">Email</a></p>
+            <a href="wkrs-page://3#42" style="display:block;height:20px;">Chapter 3</a>
+        </body></html>"#;
+        let dl = layout_html(html, &RenderOptions::default()).expect("layout should succeed");
+        let has_https = dl.items.iter().any(|i| {
+            matches!(i, DisplayItem::LinkAnnotation { target: LinkTarget::Uri(u), .. } if u == "https://example.com/docs")
+        });
+        let has_mailto = dl.items.iter().any(|i| {
+            matches!(i, DisplayItem::LinkAnnotation { target: LinkTarget::Uri(u), .. } if u == "mailto:hi@example.com")
+        });
+        let has_internal = dl.items.iter().any(|i| {
+            matches!(
+                i,
+                DisplayItem::LinkAnnotation {
+                    target: LinkTarget::InternalPage {
+                        page_1based: 3,
+                        y_pt: 42
+                    },
+                    ..
+                }
+            )
+        });
+        assert!(has_https, "expected https URI link annotation");
+        assert!(has_mailto, "expected mailto URI link annotation");
+        assert!(has_internal, "expected internal TOC page link annotation");
     }
 }

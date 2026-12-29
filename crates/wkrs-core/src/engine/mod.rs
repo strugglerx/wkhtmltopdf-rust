@@ -176,10 +176,40 @@ pub struct GradientStop {
     pub color: Rgba,
 }
 
+/// Vector text decoration metadata captured from CSS `text-decoration-line` / `text-decoration-color`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextDecoration {
+    pub underline: bool,
+    pub line_through: bool,
+    pub color: Rgba,
+}
+
+/// Target destination for a clickable PDF link annotation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkTarget {
+    /// External URI (`http://`, `https://`, `mailto:`).
+    Uri(String),
+    /// Internal body page jump (1-based body page number, local Y offset in PDF points).
+    InternalPage { page_1based: usize, y_pt: i32 },
+}
+
 /// Vector paint primitive in the engine's intermediate representation (IR),
 /// decoupling HTML/CSS layout (`layout.rs`) from PDF serialization (`pdf.rs`).
 #[derive(Debug, Clone)]
 pub enum DisplayItem {
+    BoxShadow {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        /// `[top_left, top_right, bottom_right, bottom_left]` corner radii in PDF points.
+        radii: [f32; 4],
+        offset_x: f32,
+        offset_y: f32,
+        blur: f32,
+        spread: f32,
+        color: Rgba,
+    },
     FillRect {
         x: f32,
         y: f32,
@@ -224,6 +254,7 @@ pub enum DisplayItem {
         color: Rgba,
         text: Arc<str>,
         glyphs: Vec<ShapedGlyph>,
+        decoration: Option<TextDecoration>,
     },
     Image {
         x: f32,
@@ -247,6 +278,22 @@ pub enum DisplayItem {
         tree: Arc<usvg::Tree>,
         intrinsic_size: (u32, u32),
         object_fit: ImageFit,
+    },
+    PushClip {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        /// `[top_left, top_right, bottom_right, bottom_left]` corner radii in PDF points.
+        radii: [f32; 4],
+    },
+    PopClip,
+    LinkAnnotation {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        target: LinkTarget,
     },
 }
 
