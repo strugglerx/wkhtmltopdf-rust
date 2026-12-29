@@ -138,6 +138,7 @@ pub fn rasterize_pdf_pages(
 
     if worker_count <= 1 {
         let cache = RenderCache::new();
+        let mut rgb_scratch = Vec::new();
         let mut outputs = Vec::with_capacity(indices.len());
         for idx in indices {
             outputs.push(render_single_page(
@@ -150,6 +151,7 @@ pub fn rasterize_pdf_pages(
                 options.format,
                 options.quality,
                 options.png_compression,
+                &mut rgb_scratch,
             )?);
         }
         return Ok(outputs);
@@ -158,7 +160,7 @@ pub fn rasterize_pdf_pages(
     let chunk_size = indices.len().div_ceil(worker_count);
     let mut outputs: Vec<RasterizedPage> = Vec::with_capacity(indices.len());
     let errors: Vec<anyhow::Error> = std::thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(worker_count);
+        let mut handles = Vec::with_capacity(indices.len().div_ceil(chunk_size));
         for chunk in indices.chunks(chunk_size) {
             let pages_ref = &pages;
             let interp_ref = &interp_settings;
@@ -169,6 +171,7 @@ pub fn rasterize_pdf_pages(
             let png_compression = options.png_compression;
             handles.push(scope.spawn(move || -> Result<Vec<RasterizedPage>> {
                 let cache = RenderCache::new();
+                let mut rgb_scratch = Vec::new();
                 let mut local = Vec::with_capacity(chunk.len());
                 for &idx in chunk {
                     local.push(render_single_page(
@@ -181,6 +184,7 @@ pub fn rasterize_pdf_pages(
                         fmt,
                         quality,
                         png_compression,
+                        &mut rgb_scratch,
                     )?);
                 }
                 Ok(local)
@@ -201,7 +205,12 @@ pub fn rasterize_pdf_pages(
     if let Some(first_err) = errors.into_iter().next() {
         return Err(first_err);
     }
-    outputs.sort_by_key(|p| p.page_number);
+    debug_assert!(
+        outputs
+            .windows(2)
+            .all(|pair| pair[0].page_number < pair[1].page_number),
+        "rasterized pages must remain in strictly ascending page order"
+    );
     Ok(outputs)
 }
 
@@ -216,6 +225,7 @@ fn render_single_page<'a>(
     format: OutputImageFormat,
     quality: u8,
     png_compression: PngCompression,
+    rgb_scratch: &mut Vec<u8>,
 ) -> Result<RasterizedPage> {
     let pixmap = hayro::render(
         page,
@@ -228,10 +238,15 @@ fn render_single_page<'a>(
     let height = pixmap.height() as u32;
     let rgba_premul = pixmap.data_as_u8_slice();
 
-    let bytes = match format {
-        OutputImageFormat::Png => encode_rgb_png(rgba_premul, width, height, png_compression)?,
-        OutputImageFormat::Jpeg => encode_rgba_jpeg(rgba_premul, width, height, quality)?,
+    let mut bytes = match format {
+        OutputImageFormat::Png => {
+            encode_rgb_png(rgba_premul, width, height, png_compression, rgb_scratch)?
+        }
+        OutputImageFormat::Jpeg => {
+            encode_rgba_jpeg(rgba_premul, width, height, quality, rgb_scratch)?
+        }
     };
+    trim_excess_capacity(&mut bytes);
 
     Ok(RasterizedPage {
         page_number,
@@ -241,17 +256,66 @@ fn render_single_page<'a>(
     })
 }
 
-fn rgba_to_rgb(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
-    let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
+fn rgba_to_rgb(rgba: &[u8], width: u32, height: u32, rgb: &mut Vec<u8>) {
+    let needed = (width as usize)
+        .saturating_mul(height as usize)
+        .saturating_mul(3);
+    rgb.clear();
+    rgb.reserve(needed);
     for px in rgba.as_chunks::<4>().0 {
         rgb.extend_from_slice(&[px[0], px[1], px[2]]);
     }
-    rgb
 }
 
-fn encode_rgb_png(rgba: &[u8], width: u32, height: u32, mode: PngCompression) -> Result<Vec<u8>> {
-    let rgb = rgba_to_rgb(rgba, width, height);
-    let est_cap = ((width as usize) * (height as usize) / 4).max(4096);
+fn estimate_output_capacity(
+    width: u32,
+    height: u32,
+    format: OutputImageFormat,
+    png_compression: PngCompression,
+    quality: u8,
+) -> usize {
+    const MIN_CAP: usize = 8 * 1024;
+    let pixels = (width as usize).saturating_mul(height as usize);
+    let (divisor, max_cap) = match format {
+        OutputImageFormat::Png => match png_compression {
+            PngCompression::Fast => (3, 32 * 1024 * 1024),
+            PngCompression::Balanced => (4, 24 * 1024 * 1024),
+            PngCompression::Best => (5, 16 * 1024 * 1024),
+        },
+        OutputImageFormat::Jpeg => {
+            let q = quality.clamp(1, 100);
+            let div = if q >= 90 {
+                4
+            } else if q >= 75 {
+                6
+            } else if q >= 50 {
+                10
+            } else {
+                14
+            };
+            (div, 24 * 1024 * 1024)
+        }
+    };
+    (pixels / divisor).clamp(MIN_CAP, max_cap)
+}
+
+fn trim_excess_capacity(buf: &mut Vec<u8>) {
+    const MIN_WASTE_BYTES: usize = 64 * 1024;
+    if buf.capacity() > buf.len().saturating_mul(2) && buf.capacity() - buf.len() > MIN_WASTE_BYTES
+    {
+        buf.shrink_to_fit();
+    }
+}
+
+fn encode_rgb_png(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    mode: PngCompression,
+    rgb_scratch: &mut Vec<u8>,
+) -> Result<Vec<u8>> {
+    rgba_to_rgb(rgba, width, height, rgb_scratch);
+    let est_cap = estimate_output_capacity(width, height, OutputImageFormat::Png, mode, 0);
     let mut out = Vec::with_capacity(est_cap);
     {
         let mut encoder = png::Encoder::new(&mut out, width, height);
@@ -275,20 +339,32 @@ fn encode_rgb_png(rgba: &[u8], width: u32, height: u32, mode: PngCompression) ->
             .write_header()
             .context("failed to write PNG header")?;
         writer
-            .write_image_data(&rgb)
+            .write_image_data(rgb_scratch)
             .context("failed to write PNG pixel data")?;
     }
     Ok(out)
 }
 
-fn encode_rgba_jpeg(rgba: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<u8>> {
-    let rgb = rgba_to_rgb(rgba, width, height);
-    let est_cap = ((width as usize) * (height as usize) / 8).max(4096);
-    let mut out = Vec::with_capacity(est_cap);
+fn encode_rgba_jpeg(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    quality: u8,
+    rgb_scratch: &mut Vec<u8>,
+) -> Result<Vec<u8>> {
+    rgba_to_rgb(rgba, width, height, rgb_scratch);
     let q = quality.clamp(1, 100);
+    let est_cap = estimate_output_capacity(
+        width,
+        height,
+        OutputImageFormat::Jpeg,
+        PngCompression::Fast,
+        q,
+    );
+    let mut out = Vec::with_capacity(est_cap);
     let encoder = Encoder::new(&mut out, q);
     encoder
-        .encode(&rgb, width as u16, height as u16, ColorType::Rgb)
+        .encode(rgb_scratch, width as u16, height as u16, ColorType::Rgb)
         .map_err(|err| anyhow!("JPEG encoding failed: {err}"))?;
     Ok(out)
 }
@@ -424,5 +500,169 @@ mod tests {
             "expected auto-trimmed receipt height, got {}px",
             pages[0].height
         );
+    }
+
+    #[test]
+    fn rgba_to_rgb_reuses_scratch_buffer_without_leaking_tail_bytes() {
+        let mut scratch = Vec::new();
+
+        // First frame: 2x1
+        let small = [10, 20, 30, 255, 40, 50, 60, 128];
+        rgba_to_rgb(&small, 2, 1, &mut scratch);
+        assert_eq!(scratch, vec![10, 20, 30, 40, 50, 60]);
+
+        // Second frame: 4x1 (larger, grows capacity)
+        let large = [1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255];
+        rgba_to_rgb(&large, 4, 1, &mut scratch);
+        assert_eq!(scratch, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        let peak_cap = scratch.capacity();
+        assert!(peak_cap >= 12);
+
+        // Third frame: 1x1 (smaller, retains capacity and overwrites cleanly)
+        let tiny = [200, 201, 202, 255];
+        rgba_to_rgb(&tiny, 1, 1, &mut scratch);
+        assert_eq!(scratch, vec![200, 201, 202]);
+        assert_eq!(scratch.capacity(), peak_cap);
+    }
+
+    #[test]
+    fn estimate_output_capacity_scales_with_format_and_quality() {
+        let png_fast =
+            estimate_output_capacity(1200, 1600, OutputImageFormat::Png, PngCompression::Fast, 0);
+        let png_balanced = estimate_output_capacity(
+            1200,
+            1600,
+            OutputImageFormat::Png,
+            PngCompression::Balanced,
+            0,
+        );
+        let png_best =
+            estimate_output_capacity(1200, 1600, OutputImageFormat::Png, PngCompression::Best, 0);
+        assert!(png_fast > png_balanced && png_balanced > png_best);
+
+        let jpg_hi = estimate_output_capacity(
+            1200,
+            1600,
+            OutputImageFormat::Jpeg,
+            PngCompression::Fast,
+            95,
+        );
+        let jpg_mid = estimate_output_capacity(
+            1200,
+            1600,
+            OutputImageFormat::Jpeg,
+            PngCompression::Fast,
+            80,
+        );
+        let jpg_lo = estimate_output_capacity(
+            1200,
+            1600,
+            OutputImageFormat::Jpeg,
+            PngCompression::Fast,
+            30,
+        );
+        assert!(jpg_hi > jpg_mid && jpg_mid > jpg_lo);
+
+        // Minimum floor and overflow safety
+        assert_eq!(
+            estimate_output_capacity(1, 1, OutputImageFormat::Png, PngCompression::Best, 0),
+            8 * 1024
+        );
+        assert_eq!(
+            estimate_output_capacity(
+                u32::MAX,
+                u32::MAX,
+                OutputImageFormat::Png,
+                PngCompression::Fast,
+                0
+            ),
+            32 * 1024 * 1024
+        );
+    }
+
+    #[test]
+    fn multipage_rasterization_reuses_buffers_and_preserves_order() {
+        let mut body = String::new();
+        for i in 1..=5 {
+            let color = match i {
+                1 => "#dc2626",
+                2 => "#2563eb",
+                3 => "#16a34a",
+                4 => "#d97706",
+                _ => "#7c3aed",
+            };
+            let page_break = if i > 1 {
+                "page-break-before:always;"
+            } else {
+                ""
+            };
+            body.push_str(&format!(
+                r#"<div style="{page_break}padding:24px;background:#fff;">
+                    <div style="height:120px;background:{color};color:#fff;padding:16px;">
+                        Page {i} content
+                    </div>
+                </div>"#
+            ));
+        }
+        let html = format!(
+            r#"<!DOCTYPE html><html><body style="margin:0;padding:0;">{body}</body></html>"#
+        );
+        let pdf = render_html_to_pdf(&html, &RenderOptions::default()).expect("PDF should render");
+        let page_count = hayro_page_count(&pdf);
+        assert!(
+            page_count >= 5,
+            "expected at least 5 pages, got {page_count}"
+        );
+
+        for (format, magic) in [
+            (OutputImageFormat::Png, b"\x89PNG\r\n\x1a\n".as_slice()),
+            (OutputImageFormat::Jpeg, &[0xFF, 0xD8, 0xFF][..]),
+        ] {
+            let all_pages = rasterize_pdf_pages(
+                pdf.clone(),
+                &RasterOptions {
+                    format,
+                    dpi: 72.0,
+                    quality: 85,
+                    png_compression: PngCompression::Fast,
+                    page: None,
+                },
+            )
+            .expect("multi-page rasterization should succeed");
+
+            assert_eq!(all_pages.len(), page_count);
+            let page_numbers: Vec<usize> = all_pages.iter().map(|p| p.page_number).collect();
+            let expected_order: Vec<usize> = (1..=page_count).collect();
+            assert_eq!(page_numbers, expected_order, "page ordering must be exact");
+
+            let w0 = all_pages[0].width;
+            let h0 = all_pages[0].height;
+            for page in &all_pages {
+                assert!(
+                    page.bytes.starts_with(magic),
+                    "invalid header on page {}",
+                    page.page_number
+                );
+                assert_eq!(page.width, w0);
+                assert_eq!(page.height, h0);
+            }
+
+            // Cross-check last page matches single-page export byte-for-byte.
+            let single = rasterize_pdf_pages(
+                pdf.clone(),
+                &RasterOptions {
+                    format,
+                    dpi: 72.0,
+                    quality: 85,
+                    png_compression: PngCompression::Fast,
+                    page: Some(page_count),
+                },
+            )
+            .expect("single-page rasterization should succeed");
+            assert_eq!(single.len(), 1);
+            assert_eq!(single[0].width, all_pages[page_count - 1].width);
+            assert_eq!(single[0].height, all_pages[page_count - 1].height);
+            assert_eq!(single[0].bytes, all_pages[page_count - 1].bytes);
+        }
     }
 }
