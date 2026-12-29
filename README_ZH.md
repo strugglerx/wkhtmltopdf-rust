@@ -400,7 +400,7 @@ curl -X POST http://127.0.0.1:8080/render-image \
 ## 官方 SDK
 
 - **Go SDK（`sdks/go/`）** — 纯标准库（`go 1.22`，`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`），支持 `HTTPClient`（`RenderPDF`、`RenderImage`、`Health`）与 `CLIClient`，详见 [sdks/go/README.md](sdks/go/README.md)。
-- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.7.6`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
+- **Java 11+ SDK（`sdks/java/`）** — 零运行时依赖（Maven `io.github.wkrs:wkrs-java-sdk:0.7.7`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/java/README.md](sdks/java/README.md)。
 - **Python 3.9+ SDK（`sdks/python/`）** — 纯标准库（`pip install -e ./sdks/python`），支持 `WkrsHttpClient` 与 `WkrsCliClient`，详见 [sdks/python/README.md](sdks/python/README.md)。
 
 ```go

@@ -609,7 +609,7 @@ Exposed MCP tools:
 ### Official SDKs
 
 - **Go SDK**: [`sdks/go/`](../sdks/go/README.md) (`github.com/strugglerx/wkhtmltopdf-rust/sdks/go`, Go 1.22+, pure stdlib)
-- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.7.6`, zero runtime deps)
+- **Java 11+ SDK**: [`sdks/java/`](../sdks/java/README.md) (`io.github.wkrs:wkrs-java-sdk:0.7.7`, zero runtime deps)
 - **Python 3.9+ SDK**: [`sdks/python/`](../sdks/python/README.md) (`pip install -e ./sdks/python`, Python 3.9+, zero third-party deps)
 
 #### Mode 1: Raw HTML (`Content-Type: text/html`, default)

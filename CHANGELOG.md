@@ -2,6 +2,16 @@
 
 All notable changes to **`wkhtmltopdf-rust` (`wkrs`)** are documented in this file.
 
+## [0.7.7] - 2026-12-29
+
+### Added
+- **CSS `box-shadow` & `text-decoration` (`crates/wkrs-core`)**: Added layered vector rounded-rect outer drop shadows (`DisplayItem::BoxShadow`) and crisp `underline` / `line-through` decorations with `text-decoration-color` inheritance.
+- **Container `overflow: hidden` Clipping (`engine/{layout,paginate,pdf}.rs`)**: Added balanced `PushClip` / `PopClip` primitives and resolved `<style>` stylesheet `linear-gradient(...)` rules so rounded cards with gradient headers and overflowing text clip cleanly without leaking across page slices.
+- **PDF Clickable Link Annotations (`engine/{layout,pdf}.rs`, `pipeline/toc.rs`)**: Emits real PDF `/Link` URI annotations for external `<a href>` links and internal page-jump destinations for TOC entries.
+
+### Improved
+- **Multi-Page Raster Buffer Reuse (`engine/raster.rs`)**: Reuses per-worker RGB scratch buffers and pre-sizes PNG/JPEG output allocations (cutting 17-page JPEG export time by ~23.7% and peak RSS by ~21–32 MB with byte-identical output).
+
 ## [0.7.6] - 2026-12-28
 
 ### Changed
